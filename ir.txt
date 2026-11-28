@@ -1,0 +1,6 @@
+(+, 5, 10, t1)
+(=, t1, _, ginti)
+(<, ginti, 5, t2)
+(ifFalse, t2, _, L1)
+(=, 1, _, ginti)
+(Label, L1, _, _)
