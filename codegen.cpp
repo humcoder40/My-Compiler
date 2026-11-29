@@ -345,6 +345,47 @@ void skipUntilSemi() {
     if (cur().type == "PUNCT_SEMI") eat();
 }
 
+void emitPrint(string val) {
+    emitQuad("print", val, "_", "_");
+}
+
+void emitInput(string dst) {
+    emitQuad("input", "_", "_", dst);
+}
+
+void genDikhao() {
+    eat();
+    if (cur().type == "PUNCT_LPAREN") eat();
+    while (!atEnd() && cur().type != "PUNCT_RPAREN") {
+        if (cur().type == "PUNCT_COMMA") {
+            eat();
+            continue;
+        }
+        if (cur().type == "STR_LITERAL") {
+            string v = "\"" + cur().lex + "\"";
+            eat();
+            emitPrint(v);
+            continue;
+        }
+        string v = genExpr();
+        emitPrint(v);
+    }
+    if (cur().type == "PUNCT_RPAREN") eat();
+    if (cur().type == "PUNCT_SEMI") eat();
+}
+
+void genPoocho() {
+    eat();
+    if (cur().type == "PUNCT_LPAREN") eat();
+    string dst = "_";
+    if (cur().type == "IDENTIFIER") {
+        dst = genLValueName();
+    }
+    emitInput(dst);
+    if (cur().type == "PUNCT_RPAREN") eat();
+    if (cur().type == "PUNCT_SEMI") eat();
+}
+
 void generateFromTokens() {
     clearQuads();
     pos = 0;
@@ -352,6 +393,16 @@ void generateFromTokens() {
     while (!atEnd()) {
         if (isTypeTok(cur().type) || cur().type == "KEYWORD_DHANCHA") {
             skipDecl();
+            continue;
+        }
+
+        if (cur().type == "KEYWORD_DIKHAO") {
+            genDikhao();
+            continue;
+        }
+
+        if (cur().type == "KEYWORD_POOCHO") {
+            genPoocho();
             continue;
         }
 
@@ -383,7 +434,7 @@ int main() {
     string inputFile = "tokens.txt";
     string outputFile = "ir.txt";
 
-    cout << "Citu Code Gen 1 - commit 2" << endl;
+    cout << "Citu Code Gen 1 - commit 3" << endl;
     cout << "reading: " << inputFile << endl;
 
     toks = readTokensFile(inputFile);
