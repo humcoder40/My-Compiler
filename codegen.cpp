@@ -11,9 +11,17 @@ struct Quad {
     string result;
 };
 
+struct Tok {
+    int line;
+    string type;
+    string lex;
+};
+
 vector<Quad> quads;
+vector<Tok> toks;
 int tempCount = 0;
 int labelCount = 0;
+int pos = 0;
 
 Quad makeQuad(string op, string arg1, string arg2, string result) {
     Quad q;
@@ -117,28 +125,274 @@ void writeIrFile(const string& path) {
     fout.close();
 }
 
-void demoFakeQuads() {
+string trimSpaces(string s) {
+    while (s.size() > 0 && (s[0] == ' ' || s[0] == '\t')) s.erase(0, 1);
+    while (s.size() > 0 && (s[s.size() - 1] == ' ' || s[s.size() - 1] == '\t' || s[s.size() - 1] == '\r')) {
+        s.erase(s.size() - 1, 1);
+    }
+    return s;
+}
+
+bool parseTokenLine(const string& line, Tok& out) {
+    if (line.size() < 5) return false;
+    if (line[0] != '<') return false;
+    if (line[line.size() - 1] != '>') return false;
+    string inside = line.substr(1, line.size() - 2);
+    int c1 = -1;
+    int c2 = -1;
+    for (int i = 0; i < (int)inside.size(); i++) {
+        if (inside[i] == ',') {
+            if (c1 == -1) c1 = i;
+            else if (c2 == -1) {
+                c2 = i;
+                break;
+            }
+        }
+    }
+    if (c1 < 0 || c2 < 0) return false;
+    string a = trimSpaces(inside.substr(0, c1));
+    string b = trimSpaces(inside.substr(c1 + 1, c2 - c1 - 1));
+    string c = trimSpaces(inside.substr(c2 + 1));
+    out.line = 0;
+    for (int i = 0; i < (int)a.size(); i++) {
+        if (a[i] >= '0' && a[i] <= '9') out.line = out.line * 10 + (a[i] - '0');
+    }
+    out.type = b;
+    out.lex = c;
+    return true;
+}
+
+vector<Tok> readTokensFile(const string& path) {
+    vector<Tok> result;
+    ifstream fin(path.c_str());
+    if (!fin.is_open()) {
+        cout << "cant open " << path << endl;
+        return result;
+    }
+    string line;
+    while (getline(fin, line)) {
+        if (line.size() == 0) continue;
+        Tok t;
+        if (parseTokenLine(line, t)) result.push_back(t);
+    }
+    fin.close();
+    return result;
+}
+
+bool atEnd() {
+    return pos >= (int)toks.size();
+}
+
+Tok cur() {
+    if (atEnd()) {
+        Tok t;
+        t.line = -1;
+        t.type = "EOF";
+        t.lex = "";
+        return t;
+    }
+    return toks[pos];
+}
+
+Tok look(int n) {
+    if (pos + n >= (int)toks.size()) {
+        Tok t;
+        t.line = -1;
+        t.type = "EOF";
+        t.lex = "";
+        return t;
+    }
+    return toks[pos + n];
+}
+
+Tok eat() {
+    Tok t = cur();
+    if (!atEnd()) pos++;
+    return t;
+}
+
+bool isTypeTok(const string& t) {
+    if (t == "KEYWORD_INT") return true;
+    if (t == "KEYWORD_FLOAT") return true;
+    if (t == "KEYWORD_CHAR") return true;
+    if (t == "KEYWORD_KHALI") return true;
+    return false;
+}
+
+bool isBinOpTok(const string& t) {
+    if (t == "OP_PLUS") return true;
+    if (t == "OP_MINUS") return true;
+    if (t == "OP_MUL") return true;
+    if (t == "OP_DIV") return true;
+    if (t == "OP_EQ") return true;
+    if (t == "OP_NEQ") return true;
+    if (t == "OP_LT") return true;
+    if (t == "OP_GT") return true;
+    if (t == "OP_LTE") return true;
+    if (t == "OP_GTE") return true;
+    return false;
+}
+
+string binOpLex(const string& t) {
+    if (t == "OP_PLUS") return "+";
+    if (t == "OP_MINUS") return "-";
+    if (t == "OP_MUL") return "*";
+    if (t == "OP_DIV") return "/";
+    if (t == "OP_EQ") return "==";
+    if (t == "OP_NEQ") return "!=";
+    if (t == "OP_LT") return "<";
+    if (t == "OP_GT") return ">";
+    if (t == "OP_LTE") return "<=";
+    if (t == "OP_GTE") return ">=";
+    return "?";
+}
+
+string genExpr();
+string genFactor();
+
+string genLValueName() {
+    if (cur().type != "IDENTIFIER") return "";
+    string name = cur().lex;
+    eat();
+    while (cur().type == "PUNCT_DOT" || cur().type == "PUNCT_LBRACK") {
+        if (cur().type == "PUNCT_DOT") {
+            eat();
+            if (cur().type == "IDENTIFIER") {
+                name = name + "." + cur().lex;
+                eat();
+            }
+        } else {
+            eat();
+            string idx = genExpr();
+            if (cur().type == "PUNCT_RBRACK") eat();
+            string t = newTemp();
+            emitQuad("=[]", name, idx, t);
+            name = t;
+        }
+    }
+    return name;
+}
+
+string genFactor() {
+    if (cur().type == "NUM_LITERAL" || cur().type == "FLOAT_LITERAL") {
+        string v = cur().lex;
+        eat();
+        return v;
+    }
+    if (cur().type == "STR_LITERAL") {
+        string v = "\"" + cur().lex + "\"";
+        eat();
+        return v;
+    }
+    if (cur().type == "IDENTIFIER") {
+        return genLValueName();
+    }
+    if (cur().type == "PUNCT_LPAREN") {
+        eat();
+        string v = genExpr();
+        if (cur().type == "PUNCT_RPAREN") eat();
+        return v;
+    }
+    return "_";
+}
+
+string genExpr() {
+    string left = genFactor();
+    while (isBinOpTok(cur().type)) {
+        string op = binOpLex(cur().type);
+        eat();
+        string right = genFactor();
+        string t = newTemp();
+        emitBinary(op, left, right, t);
+        left = t;
+    }
+    return left;
+}
+
+void skipDecl() {
+    if (isTypeTok(cur().type)) {
+        eat();
+        if (cur().type == "IDENTIFIER") eat();
+        if (cur().type == "PUNCT_LBRACK") {
+            while (!atEnd() && cur().type != "PUNCT_SEMI" && cur().type != "PUNCT_SHRO") eat();
+        }
+        if (cur().type == "PUNCT_LPAREN") {
+            while (!atEnd() && cur().type != "PUNCT_RPAREN") eat();
+            if (cur().type == "PUNCT_RPAREN") eat();
+        }
+        if (cur().type == "PUNCT_SEMI") eat();
+        return;
+    }
+    if (cur().type == "KEYWORD_DHANCHA") {
+        while (!atEnd() && cur().type != "PUNCT_SEMI" && cur().type != "PUNCT_KHATAM") eat();
+        if (cur().type == "PUNCT_KHATAM") eat();
+        if (cur().type == "PUNCT_SEMI") eat();
+        return;
+    }
+}
+
+void genAssignmentFromCurrentId() {
+    string lhs = genLValueName();
+    if (cur().type != "OP_MEDALO") return;
+    eat();
+    string rhs = genExpr();
+    emitAssign(rhs, lhs);
+    if (cur().type == "PUNCT_SEMI") eat();
+}
+
+void skipUntilSemi() {
+    while (!atEnd() && cur().type != "PUNCT_SEMI") eat();
+    if (cur().type == "PUNCT_SEMI") eat();
+}
+
+void generateFromTokens() {
     clearQuads();
+    pos = 0;
 
-    string t1 = newTemp();
-    emitBinary("+", "5", "10", t1);
-    emitAssign(t1, "ginti");
+    while (!atEnd()) {
+        if (isTypeTok(cur().type) || cur().type == "KEYWORD_DHANCHA") {
+            skipDecl();
+            continue;
+        }
 
-    string t2 = newTemp();
-    emitBinary("<", "ginti", "5", t2);
-    string L1 = newLabel();
-    emitIfFalse(t2, L1);
-    emitAssign("1", "ginti");
-    emitLabel(L1);
+        if (cur().type == "IDENTIFIER" && look(1).type == "OP_MEDALO") {
+            genAssignmentFromCurrentId();
+            continue;
+        }
+
+        if (cur().type == "IDENTIFIER") {
+            int save = pos;
+            string maybe = genLValueName();
+            if (cur().type == "OP_MEDALO") {
+                eat();
+                string rhs = genExpr();
+                emitAssign(rhs, maybe);
+                if (cur().type == "PUNCT_SEMI") eat();
+                continue;
+            }
+            pos = save;
+            eat();
+            continue;
+        }
+
+        eat();
+    }
 }
 
 int main() {
+    string inputFile = "tokens.txt";
     string outputFile = "ir.txt";
 
-    cout << "Citu Code Gen 1 - commit 1" << endl;
-    cout << "quad helpers + demo ir.txt" << endl;
+    cout << "Citu Code Gen 1 - commit 2" << endl;
+    cout << "reading: " << inputFile << endl;
 
-    demoFakeQuads();
+    toks = readTokensFile(inputFile);
+    if (toks.size() == 0) {
+        cout << "no tokens (run lexer first)" << endl;
+        return 1;
+    }
+
+    generateFromTokens();
     printAllQuads();
     writeIrFile(outputFile);
 
