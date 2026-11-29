@@ -17,8 +17,16 @@ struct Tok {
     string lex;
 };
 
+struct LVal {
+    string base;
+    string index;
+    bool isArr;
+};
+
 vector<Quad> quads;
 vector<Tok> toks;
+vector<string> breakStack;
+vector<string> contStack;
 int tempCount = 0;
 int labelCount = 0;
 int pos = 0;
@@ -34,6 +42,8 @@ Quad makeQuad(string op, string arg1, string arg2, string result) {
 
 void clearQuads() {
     quads.clear();
+    breakStack.clear();
+    contStack.clear();
     tempCount = 0;
     labelCount = 0;
 }
@@ -64,6 +74,48 @@ void emitIfFalse(string cond, string lab) {
 
 void emitGoto(string lab) {
     emitQuad("goto", lab, "_", "_");
+}
+
+void pushLoopLabels(string contLab, string breakLab) {
+    contStack.push_back(contLab);
+    breakStack.push_back(breakLab);
+}
+
+void popLoopLabels() {
+    if (contStack.size() > 0) contStack.pop_back();
+    if (breakStack.size() > 0) breakStack.pop_back();
+}
+
+string currentBreakLabel() {
+    if (breakStack.size() == 0) return "";
+    return breakStack[breakStack.size() - 1];
+}
+
+string currentContLabel() {
+    if (contStack.size() == 0) return "";
+    return contStack[contStack.size() - 1];
+}
+
+void emitArrayLoad(string arr, string idx, string dst) {
+    emitQuad("=[]", arr, idx, dst);
+}
+
+void emitArrayStore(string arr, string idx, string val) {
+    emitQuad("[]=", arr, idx, val);
+}
+
+void emitReturn(string val) {
+    emitQuad("return", val, "_", "_");
+}
+
+void emitBreak() {
+    string lab = currentBreakLabel();
+    if (lab != "") emitGoto(lab);
+}
+
+void emitContinue() {
+    string lab = currentContLabel();
+    if (lab != "") emitGoto(lab);
 }
 
 string makeTempName() {
@@ -250,27 +302,53 @@ string binOpLex(const string& t) {
 string genExpr();
 string genFactor();
 
-string genLValueName() {
-    if (cur().type != "IDENTIFIER") return "";
-    string name = cur().lex;
+LVal parseLVal() {
+    LVal v;
+    v.base = "";
+    v.index = "";
+    v.isArr = false;
+    if (cur().type != "IDENTIFIER") return v;
+    v.base = cur().lex;
     eat();
     while (cur().type == "PUNCT_DOT" || cur().type == "PUNCT_LBRACK") {
         if (cur().type == "PUNCT_DOT") {
             eat();
             if (cur().type == "IDENTIFIER") {
-                name = name + "." + cur().lex;
+                v.base = v.base + "." + cur().lex;
                 eat();
             }
         } else {
             eat();
-            string idx = genExpr();
+            v.index = genExpr();
+            v.isArr = true;
             if (cur().type == "PUNCT_RBRACK") eat();
-            string t = newTemp();
-            emitQuad("=[]", name, idx, t);
-            name = t;
         }
     }
-    return name;
+    return v;
+}
+
+string loadLVal(LVal v) {
+    if (v.base == "") return "_";
+    if (v.isArr) {
+        string t = newTemp();
+        emitArrayLoad(v.base, v.index, t);
+        return t;
+    }
+    return v.base;
+}
+
+void storeLVal(LVal v, string rhs) {
+    if (v.base == "") return;
+    if (v.isArr) {
+        emitArrayStore(v.base, v.index, rhs);
+    } else {
+        emitAssign(rhs, v.base);
+    }
+}
+
+string genLValueName() {
+    LVal v = parseLVal();
+    return loadLVal(v);
 }
 
 string genFactor() {
@@ -285,7 +363,8 @@ string genFactor() {
         return v;
     }
     if (cur().type == "IDENTIFIER") {
-        return genLValueName();
+        LVal v = parseLVal();
+        return loadLVal(v);
     }
     if (cur().type == "PUNCT_LPAREN") {
         eat();
@@ -332,11 +411,11 @@ void skipDecl() {
 }
 
 void genAssignmentFromCurrentId() {
-    string lhs = genLValueName();
+    LVal lhs = parseLVal();
     if (cur().type != "OP_MEDALO") return;
     eat();
     string rhs = genExpr();
-    emitAssign(rhs, lhs);
+    storeLVal(lhs, rhs);
     if (cur().type == "PUNCT_SEMI") eat();
 }
 
@@ -424,6 +503,7 @@ void genAgar() {
 void genJabtak() {
     string Lstart = newLabel();
     string Lend = newLabel();
+    pushLoopLabels(Lstart, Lend);
     emitLabel(Lstart);
 
     eat();
@@ -438,22 +518,29 @@ void genJabtak() {
 
     emitGoto(Lstart);
     emitLabel(Lend);
+    popLoopLabels();
 }
 
-void genNikalJariWapisSkip() {
-    if (cur().type == "KEYWORD_NIKAL" || cur().type == "KEYWORD_JARI") {
-        eat();
-        if (cur().type == "PUNCT_SEMI") eat();
-        return;
+void genNikal() {
+    eat();
+    emitBreak();
+    if (cur().type == "PUNCT_SEMI") eat();
+}
+
+void genJari() {
+    eat();
+    emitContinue();
+    if (cur().type == "PUNCT_SEMI") eat();
+}
+
+void genWapis() {
+    eat();
+    string val = "_";
+    if (cur().type != "PUNCT_SEMI" && !atEnd()) {
+        val = genExpr();
     }
-    if (cur().type == "KEYWORD_WAPIS") {
-        eat();
-        if (cur().type != "PUNCT_SEMI") {
-            genExpr();
-        }
-        if (cur().type == "PUNCT_SEMI") eat();
-        return;
-    }
+    emitReturn(val);
+    if (cur().type == "PUNCT_SEMI") eat();
 }
 
 void genStatement() {
@@ -477,21 +564,25 @@ void genStatement() {
         genJabtak();
         return;
     }
-    if (cur().type == "KEYWORD_NIKAL" || cur().type == "KEYWORD_JARI" || cur().type == "KEYWORD_WAPIS") {
-        genNikalJariWapisSkip();
+    if (cur().type == "KEYWORD_NIKAL") {
+        genNikal();
         return;
     }
-    if (cur().type == "IDENTIFIER" && look(1).type == "OP_MEDALO") {
-        genAssignmentFromCurrentId();
+    if (cur().type == "KEYWORD_JARI") {
+        genJari();
+        return;
+    }
+    if (cur().type == "KEYWORD_WAPIS") {
+        genWapis();
         return;
     }
     if (cur().type == "IDENTIFIER") {
         int save = pos;
-        string maybe = genLValueName();
+        LVal maybe = parseLVal();
         if (cur().type == "OP_MEDALO") {
             eat();
             string rhs = genExpr();
-            emitAssign(rhs, maybe);
+            storeLVal(maybe, rhs);
             if (cur().type == "PUNCT_SEMI") eat();
             return;
         }
@@ -514,7 +605,7 @@ int main() {
     string inputFile = "tokens.txt";
     string outputFile = "ir.txt";
 
-    cout << "Citu Code Gen 1 - commit 4" << endl;
+    cout << "Citu Code Gen 1 - commit 5" << endl;
     cout << "reading: " << inputFile << endl;
 
     toks = readTokensFile(inputFile);
