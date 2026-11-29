@@ -12,37 +12,37 @@
 <4, KEYWORD_INT, int>
 <4, IDENTIFIER, jama>
 <4, PUNCT_SEMI, ;>
-<6, KEYWORD_DIKHAO, dikhao>
+<5, KEYWORD_DIKHAO, dikhao>
+<5, PUNCT_LPAREN, (>
+<5, STR_LITERAL, Enter first number: >
+<5, PUNCT_RPAREN, )>
+<5, PUNCT_SEMI, ;>
+<6, KEYWORD_POOCHO, poocho>
 <6, PUNCT_LPAREN, (>
-<6, STR_LITERAL, Enter first number: >
+<6, IDENTIFIER, qeemat1>
 <6, PUNCT_RPAREN, )>
 <6, PUNCT_SEMI, ;>
-<7, KEYWORD_POOCHO, poocho>
+<7, KEYWORD_DIKHAO, dikhao>
 <7, PUNCT_LPAREN, (>
-<7, IDENTIFIER, qeemat1>
+<7, STR_LITERAL, Enter second number: >
 <7, PUNCT_RPAREN, )>
 <7, PUNCT_SEMI, ;>
-<9, KEYWORD_DIKHAO, dikhao>
-<9, PUNCT_LPAREN, (>
-<9, STR_LITERAL, Enter second number: >
-<9, PUNCT_RPAREN, )>
+<8, KEYWORD_POOCHO, poocho>
+<8, PUNCT_LPAREN, (>
+<8, IDENTIFIER, qeemat2>
+<8, PUNCT_RPAREN, )>
+<8, PUNCT_SEMI, ;>
+<9, IDENTIFIER, jama>
+<9, OP_MEDALO, medalo>
+<9, IDENTIFIER, qeemat1>
+<9, OP_PLUS, +>
+<9, IDENTIFIER, qeemat2>
 <9, PUNCT_SEMI, ;>
-<10, KEYWORD_POOCHO, poocho>
+<10, KEYWORD_DIKHAO, dikhao>
 <10, PUNCT_LPAREN, (>
-<10, IDENTIFIER, qeemat2>
+<10, STR_LITERAL, Total sum is: >
+<10, PUNCT_COMMA, ,>
+<10, IDENTIFIER, jama>
 <10, PUNCT_RPAREN, )>
 <10, PUNCT_SEMI, ;>
-<12, IDENTIFIER, jama>
-<12, OP_MEDALO, medalo>
-<12, IDENTIFIER, qeemat1>
-<12, OP_PLUS, +>
-<12, IDENTIFIER, qeemat2>
-<12, PUNCT_SEMI, ;>
-<13, KEYWORD_DIKHAO, dikhao>
-<13, PUNCT_LPAREN, (>
-<13, STR_LITERAL, Total sum is: >
-<13, PUNCT_COMMA, ,>
-<13, IDENTIFIER, jama>
-<13, PUNCT_RPAREN, )>
-<13, PUNCT_SEMI, ;>
-<14, PUNCT_KHATAM, khatam>
+<11, PUNCT_KHATAM, khatam>

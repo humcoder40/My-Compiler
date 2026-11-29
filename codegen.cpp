@@ -386,47 +386,127 @@ void genPoocho() {
     if (cur().type == "PUNCT_SEMI") eat();
 }
 
+void genStatement();
+
+void genBlockUntilKhatam() {
+    while (!atEnd() && cur().type != "PUNCT_KHATAM" &&
+           cur().type != "KEYWORD_SOORAT" && cur().type != "KEYWORD_BAQI") {
+        genStatement();
+    }
+}
+
+void genAgar() {
+    eat();
+    if (cur().type == "PUNCT_LPAREN") eat();
+    string cond = genExpr();
+    if (cur().type == "PUNCT_RPAREN") eat();
+    if (cur().type == "PUNCT_SHRO") eat();
+
+    string Lelse = newLabel();
+    string Lend = newLabel();
+    emitIfFalse(cond, Lelse);
+    genBlockUntilKhatam();
+    if (cur().type == "PUNCT_KHATAM") eat();
+
+    if (cur().type == "KEYWORD_WARNA") {
+        emitGoto(Lend);
+        emitLabel(Lelse);
+        eat();
+        if (cur().type == "PUNCT_SHRO") eat();
+        genBlockUntilKhatam();
+        if (cur().type == "PUNCT_KHATAM") eat();
+        emitLabel(Lend);
+    } else {
+        emitLabel(Lelse);
+    }
+}
+
+void genJabtak() {
+    string Lstart = newLabel();
+    string Lend = newLabel();
+    emitLabel(Lstart);
+
+    eat();
+    if (cur().type == "PUNCT_LPAREN") eat();
+    string cond = genExpr();
+    if (cur().type == "PUNCT_RPAREN") eat();
+    if (cur().type == "PUNCT_SHRO") eat();
+
+    emitIfFalse(cond, Lend);
+    genBlockUntilKhatam();
+    if (cur().type == "PUNCT_KHATAM") eat();
+
+    emitGoto(Lstart);
+    emitLabel(Lend);
+}
+
+void genNikalJariWapisSkip() {
+    if (cur().type == "KEYWORD_NIKAL" || cur().type == "KEYWORD_JARI") {
+        eat();
+        if (cur().type == "PUNCT_SEMI") eat();
+        return;
+    }
+    if (cur().type == "KEYWORD_WAPIS") {
+        eat();
+        if (cur().type != "PUNCT_SEMI") {
+            genExpr();
+        }
+        if (cur().type == "PUNCT_SEMI") eat();
+        return;
+    }
+}
+
+void genStatement() {
+    if (isTypeTok(cur().type) || cur().type == "KEYWORD_DHANCHA") {
+        skipDecl();
+        return;
+    }
+    if (cur().type == "KEYWORD_DIKHAO") {
+        genDikhao();
+        return;
+    }
+    if (cur().type == "KEYWORD_POOCHO") {
+        genPoocho();
+        return;
+    }
+    if (cur().type == "KEYWORD_AGAR") {
+        genAgar();
+        return;
+    }
+    if (cur().type == "KEYWORD_JABTAK") {
+        genJabtak();
+        return;
+    }
+    if (cur().type == "KEYWORD_NIKAL" || cur().type == "KEYWORD_JARI" || cur().type == "KEYWORD_WAPIS") {
+        genNikalJariWapisSkip();
+        return;
+    }
+    if (cur().type == "IDENTIFIER" && look(1).type == "OP_MEDALO") {
+        genAssignmentFromCurrentId();
+        return;
+    }
+    if (cur().type == "IDENTIFIER") {
+        int save = pos;
+        string maybe = genLValueName();
+        if (cur().type == "OP_MEDALO") {
+            eat();
+            string rhs = genExpr();
+            emitAssign(rhs, maybe);
+            if (cur().type == "PUNCT_SEMI") eat();
+            return;
+        }
+        pos = save;
+        eat();
+        return;
+    }
+    eat();
+}
+
 void generateFromTokens() {
     clearQuads();
     pos = 0;
-
     while (!atEnd()) {
-        if (isTypeTok(cur().type) || cur().type == "KEYWORD_DHANCHA") {
-            skipDecl();
-            continue;
-        }
-
-        if (cur().type == "KEYWORD_DIKHAO") {
-            genDikhao();
-            continue;
-        }
-
-        if (cur().type == "KEYWORD_POOCHO") {
-            genPoocho();
-            continue;
-        }
-
-        if (cur().type == "IDENTIFIER" && look(1).type == "OP_MEDALO") {
-            genAssignmentFromCurrentId();
-            continue;
-        }
-
-        if (cur().type == "IDENTIFIER") {
-            int save = pos;
-            string maybe = genLValueName();
-            if (cur().type == "OP_MEDALO") {
-                eat();
-                string rhs = genExpr();
-                emitAssign(rhs, maybe);
-                if (cur().type == "PUNCT_SEMI") eat();
-                continue;
-            }
-            pos = save;
-            eat();
-            continue;
-        }
-
-        eat();
+        genStatement();
     }
 }
 
@@ -434,7 +514,7 @@ int main() {
     string inputFile = "tokens.txt";
     string outputFile = "ir.txt";
 
-    cout << "Citu Code Gen 1 - commit 3" << endl;
+    cout << "Citu Code Gen 1 - commit 4" << endl;
     cout << "reading: " << inputFile << endl;
 
     toks = readTokensFile(inputFile);
