@@ -244,11 +244,139 @@ void applyConstantFolding() {
     cout << "constant folding changed " << folded << " quads" << endl;
 }
 
+bool isTempName(const string& s) {
+    if (s.size() < 2) return false;
+    if (s[0] != 't') return false;
+    for (int i = 1; i < (int)s.size(); i++) {
+        if (!isDigitChar(s[i])) return false;
+    }
+    return true;
+}
+
+bool tryAlgebraicOneQuad(const Quad& q, Quad& outQ) {
+    if (q.op == "+") {
+        if (q.arg2 == "0") {
+            outQ = makeQuad("=", q.arg1, "_", q.result);
+            return true;
+        }
+        if (q.arg1 == "0") {
+            outQ = makeQuad("=", q.arg2, "_", q.result);
+            return true;
+        }
+    }
+    if (q.op == "-") {
+        if (q.arg2 == "0") {
+            outQ = makeQuad("=", q.arg1, "_", q.result);
+            return true;
+        }
+    }
+    if (q.op == "*") {
+        if (q.arg2 == "1") {
+            outQ = makeQuad("=", q.arg1, "_", q.result);
+            return true;
+        }
+        if (q.arg1 == "1") {
+            outQ = makeQuad("=", q.arg2, "_", q.result);
+            return true;
+        }
+        if (q.arg1 == "0" || q.arg2 == "0") {
+            outQ = makeQuad("=", "0", "_", q.result);
+            return true;
+        }
+    }
+    if (q.op == "/") {
+        if (q.arg2 == "1") {
+            outQ = makeQuad("=", q.arg1, "_", q.result);
+            return true;
+        }
+    }
+    if (q.op == "=") {
+        if (q.arg1 == q.result) {
+            outQ = makeQuad("nop", "_", "_", "_");
+            return true;
+        }
+    }
+    return false;
+}
+
+void applyAlgebraicSimplify() {
+    vector<Quad> out;
+    int changed = 0;
+    for (int i = 0; i < (int)quads.size(); i++) {
+        Quad simp;
+        if (tryAlgebraicOneQuad(quads[i], simp)) {
+            if (simp.op == "nop") {
+                changed = changed + 1;
+            } else {
+                out.push_back(simp);
+                changed = changed + 1;
+            }
+        } else {
+            out.push_back(quads[i]);
+        }
+    }
+    quads = out;
+    cout << "algebraic simplify changed " << changed << " quads" << endl;
+}
+
+string replaceIfCopy(string name, const string& from, const string& to) {
+    if (name == from) return to;
+    return name;
+}
+
+void applyCopyPeephole() {
+    vector<Quad> out;
+    int changed = 0;
+    for (int i = 0; i < (int)quads.size(); i++) {
+        Quad q = quads[i];
+
+        if (q.op == "=" && isTempName(q.arg1) && i + 1 < (int)quads.size()) {
+            Quad next = quads[i + 1];
+            if (next.op == "=" && next.arg1 == q.result && next.arg2 == "_") {
+                Quad merged = makeQuad("=", q.arg1, "_", next.result);
+                out.push_back(merged);
+                i = i + 1;
+                changed = changed + 1;
+                continue;
+            }
+        }
+
+        if (i > 0 && out.size() > 0) {
+            Quad prev = out[out.size() - 1];
+            if (prev.op == "=" && prev.arg2 == "_" && isTempName(prev.result)) {
+                string t = prev.result;
+                string src = prev.arg1;
+                bool used = false;
+                if (q.arg1 == t || q.arg2 == t || (q.result == t && q.op != "=")) used = true;
+                if (q.op == "=" && q.arg1 == t) {
+                    q.arg1 = src;
+                    out.pop_back();
+                    out.push_back(q);
+                    changed = changed + 1;
+                    continue;
+                }
+                if (used && q.arg1 == t) {
+                    q.arg1 = src;
+                    changed = changed + 1;
+                }
+                if (used && q.arg2 == t) {
+                    q.arg2 = src;
+                    changed = changed + 1;
+                }
+            }
+        }
+
+        out.push_back(q);
+    }
+    quads = out;
+    cout << "copy peephole changed " << changed << " quads" << endl;
+}
+
 int main() {
     string inputFile = "ir.txt";
     string outputFile = "ir_opt.txt";
 
-    cout << "Citu Code Gen 2 - commit 2" << endl;
+    cout << "Citu Code Gen 2 - commit 3" << endl;
     cout << "reading: " << inputFile << endl;
 
     loadQuadsFromIr(inputFile);
@@ -261,6 +389,8 @@ int main() {
     printAllQuads(quads);
 
     applyConstantFolding();
+    applyAlgebraicSimplify();
+    applyCopyPeephole();
 
     cout << "after:" << endl;
     printAllQuads(quads);
