@@ -372,11 +372,114 @@ void applyCopyPeephole() {
     cout << "copy peephole changed " << changed << " quads" << endl;
 }
 
+bool nameInList(const vector<string>& list, const string& name) {
+    for (int i = 0; i < (int)list.size(); i++) {
+        if (list[i] == name) return true;
+    }
+    return false;
+}
+
+void markUsedName(vector<string>& used, const string& name) {
+    if (name.size() == 0) return;
+    if (name == "_") return;
+    if (!nameInList(used, name)) used.push_back(name);
+}
+
+bool quadHasSideEffect(const Quad& q) {
+    if (q.op == "print") return true;
+    if (q.op == "input") return true;
+    if (q.op == "return") return true;
+    if (q.op == "[]=") return true;
+    if (q.op == "ifFalse") return true;
+    if (q.op == "goto") return true;
+    if (q.op == "Label") return true;
+    return false;
+}
+
+bool quadDefinesTemp(const Quad& q, string& tempName) {
+    if (quadHasSideEffect(q)) return false;
+    if (q.op == "nop") return false;
+    if (isTempName(q.result)) {
+        tempName = q.result;
+        return true;
+    }
+    return false;
+}
+
+void collectUsedNames(vector<string>& used) {
+    used.clear();
+    for (int i = 0; i < (int)quads.size(); i++) {
+        Quad q = quads[i];
+        markUsedName(used, q.arg1);
+        markUsedName(used, q.arg2);
+        if (q.op == "[]=" || q.op == "print" || q.op == "input" || q.op == "return" ||
+            q.op == "ifFalse" || q.op == "goto" || q.op == "Label") {
+            markUsedName(used, q.result);
+        }
+        if (q.op == "=" && !isTempName(q.result)) {
+            markUsedName(used, q.result);
+        }
+        if (q.op != "=" && q.op != "=[]" && !quadHasSideEffect(q) && !isTempName(q.result)) {
+            markUsedName(used, q.result);
+        }
+    }
+}
+
+bool isUsedName(const vector<string>& used, const string& name) {
+    return nameInList(used, name);
+}
+
+void removeNopQuads() {
+    vector<Quad> out;
+    for (int i = 0; i < (int)quads.size(); i++) {
+        if (quads[i].op == "nop") continue;
+        out.push_back(quads[i]);
+    }
+    quads = out;
+}
+
+void applyDeadTempRemoval() {
+    int totalRemoved = 0;
+    bool changed = true;
+    while (changed) {
+        changed = false;
+        vector<string> used;
+        collectUsedNames(used);
+        vector<Quad> out;
+        for (int i = 0; i < (int)quads.size(); i++) {
+            string tname = "";
+            if (quadDefinesTemp(quads[i], tname)) {
+                if (!isUsedName(used, tname)) {
+                    totalRemoved = totalRemoved + 1;
+                    changed = true;
+                    continue;
+                }
+            }
+            if (quads[i].op == "nop") {
+                totalRemoved = totalRemoved + 1;
+                changed = true;
+                continue;
+            }
+            out.push_back(quads[i]);
+        }
+        quads = out;
+    }
+    removeNopQuads();
+    cout << "dead temp removal dropped " << totalRemoved << " quads" << endl;
+}
+
+void runAllOpts() {
+    applyConstantFolding();
+    applyAlgebraicSimplify();
+    applyCopyPeephole();
+    applyDeadTempRemoval();
+}
+
 int main() {
     string inputFile = "ir.txt";
     string outputFile = "ir_opt.txt";
 
-    cout << "Citu Code Gen 2 - commit 3" << endl;
+    cout << "Citu Code Gen 2 - commit 4" << endl;
     cout << "reading: " << inputFile << endl;
 
     loadQuadsFromIr(inputFile);
@@ -388,9 +491,7 @@ int main() {
     cout << "before:" << endl;
     printAllQuads(quads);
 
-    applyConstantFolding();
-    applyAlgebraicSimplify();
-    applyCopyPeephole();
+    runAllOpts();
 
     cout << "after:" << endl;
     printAllQuads(quads);
