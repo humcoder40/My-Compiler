@@ -129,11 +129,126 @@ void copyQuadsToOptFile(const string& path) {
     writeIrFile(path, quads);
 }
 
+bool isDigitChar(char c) {
+    return c >= '0' && c <= '9';
+}
+
+bool isNumberString(const string& s) {
+    if (s.size() == 0) return false;
+    int i = 0;
+    if (s[0] == '-' || s[0] == '+') i = 1;
+    if (i >= (int)s.size()) return false;
+    bool sawDigit = false;
+    bool sawDot = false;
+    for (; i < (int)s.size(); i++) {
+        if (isDigitChar(s[i])) {
+            sawDigit = true;
+        } else if (s[i] == '.' && !sawDot) {
+            sawDot = true;
+        } else {
+            return false;
+        }
+    }
+    return sawDigit;
+}
+
+bool isIntString(const string& s) {
+    if (!isNumberString(s)) return false;
+    for (int i = 0; i < (int)s.size(); i++) {
+        if (s[i] == '.') return false;
+    }
+    return true;
+}
+
+int stringToIntVal(const string& s) {
+    int n = 0;
+    int i = 0;
+    int sign = 1;
+    if (s.size() > 0 && s[0] == '-') {
+        sign = -1;
+        i = 1;
+    } else if (s.size() > 0 && s[0] == '+') {
+        i = 1;
+    }
+    for (; i < (int)s.size(); i++) {
+        if (isDigitChar(s[i])) n = n * 10 + (s[i] - '0');
+    }
+    return n * sign;
+}
+
+string intToStringVal(int n) {
+    return to_string(n);
+}
+
+bool isFoldOp(const string& op) {
+    if (op == "+") return true;
+    if (op == "-") return true;
+    if (op == "*") return true;
+    if (op == "/") return true;
+    if (op == "==") return true;
+    if (op == "!=") return true;
+    if (op == "<") return true;
+    if (op == ">") return true;
+    if (op == "<=") return true;
+    if (op == ">=") return true;
+    return false;
+}
+
+bool evalFoldInt(const string& op, int a, int b, int& outVal) {
+    if (op == "+") { outVal = a + b; return true; }
+    if (op == "-") { outVal = a - b; return true; }
+    if (op == "*") { outVal = a * b; return true; }
+    if (op == "/") {
+        if (b == 0) return false;
+        outVal = a / b;
+        return true;
+    }
+    if (op == "==") { outVal = (a == b) ? 1 : 0; return true; }
+    if (op == "!=") { outVal = (a != b) ? 1 : 0; return true; }
+    if (op == "<") { outVal = (a < b) ? 1 : 0; return true; }
+    if (op == ">") { outVal = (a > b) ? 1 : 0; return true; }
+    if (op == "<=") { outVal = (a <= b) ? 1 : 0; return true; }
+    if (op == ">=") { outVal = (a >= b) ? 1 : 0; return true; }
+    return false;
+}
+
+Quad foldQuadToAssign(const Quad& q, int value) {
+    return makeQuad("=", intToStringVal(value), "_", q.result);
+}
+
+bool tryFoldOneQuad(const Quad& q, Quad& outQ) {
+    if (!isFoldOp(q.op)) return false;
+    if (!isIntString(q.arg1)) return false;
+    if (!isIntString(q.arg2)) return false;
+    int a = stringToIntVal(q.arg1);
+    int b = stringToIntVal(q.arg2);
+    int res = 0;
+    if (!evalFoldInt(q.op, a, b, res)) return false;
+    outQ = foldQuadToAssign(q, res);
+    return true;
+}
+
+void applyConstantFolding() {
+    vector<Quad> out;
+    int folded = 0;
+    for (int i = 0; i < (int)quads.size(); i++) {
+        Quad foldedQ;
+        if (tryFoldOneQuad(quads[i], foldedQ)) {
+            out.push_back(foldedQ);
+            folded = folded + 1;
+        } else {
+            out.push_back(quads[i]);
+        }
+    }
+    quads = out;
+    cout << "constant folding changed " << folded << " quads" << endl;
+}
+
 int main() {
     string inputFile = "ir.txt";
     string outputFile = "ir_opt.txt";
 
-    cout << "Citu Code Gen 2 - commit 1" << endl;
+    cout << "Citu Code Gen 2 - commit 2" << endl;
     cout << "reading: " << inputFile << endl;
 
     loadQuadsFromIr(inputFile);
@@ -142,6 +257,12 @@ int main() {
         return 1;
     }
 
+    cout << "before:" << endl;
+    printAllQuads(quads);
+
+    applyConstantFolding();
+
+    cout << "after:" << endl;
     printAllQuads(quads);
     copyQuadsToOptFile(outputFile);
 
