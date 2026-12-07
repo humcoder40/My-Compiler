@@ -468,35 +468,46 @@ void applyDeadTempRemoval() {
     cout << "dead temp removal dropped " << totalRemoved << " quads" << endl;
 }
 
-void runAllOpts() {
+void runOptimizerHooks() {
     applyConstantFolding();
-    applyAlgebraicSimplify();
-    applyCopyPeephole();
-    applyDeadTempRemoval();
+}
+
+void printPhaseBanner() {
+    cout << "Citu Optimizer 1 - commit 2" << endl;
+}
+
+int loadIrOrFail(const string& inputFile) {
+    cout << "reading: " << inputFile << endl;
+    loadQuadsFromIr(inputFile);
+    if (quadCount() == 0) {
+        cout << "no quads (run codegen first)" << endl;
+        return 0;
+    }
+    return 1;
+}
+
+void writeOptIr(const string& outputFile) {
+    copyQuadsToOptFile(outputFile);
+    cout << "wrote " << outputFile << " (" << quadCount() << " quads)" << endl;
 }
 
 int main() {
     string inputFile = "ir.txt";
     string outputFile = "ir_opt.txt";
 
-    cout << "Citu Code Gen 2 - commit 4" << endl;
-    cout << "reading: " << inputFile << endl;
-
-    loadQuadsFromIr(inputFile);
-    if (quadCount() == 0) {
-        cout << "no quads (run codegen first)" << endl;
+    printPhaseBanner();
+    if (loadIrOrFail(inputFile) == 0) {
         return 1;
     }
 
     cout << "before:" << endl;
     printAllQuads(quads);
 
-    runAllOpts();
+    runOptimizerHooks();
 
     cout << "after:" << endl;
     printAllQuads(quads);
-    copyQuadsToOptFile(outputFile);
+    writeOptIr(outputFile);
 
-    cout << "wrote " << outputFile << " (" << quadCount() << " quads)" << endl;
     return 0;
 }
