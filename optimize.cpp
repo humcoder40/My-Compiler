@@ -472,10 +472,11 @@ void runOptimizerHooks() {
     applyConstantFolding();
     applyAlgebraicSimplify();
     applyCopyPeephole();
+    applyDeadTempRemoval();
 }
 
 void printPhaseBanner() {
-    cout << "Citu Optimizer 1 - commit 3" << endl;
+    cout << "Citu Optimizer 1 - commit 4" << endl;
 }
 
 int loadIrOrFail(const string& inputFile) {
