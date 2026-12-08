@@ -476,7 +476,7 @@ void runOptimizerHooks() {
 }
 
 void printPhaseBanner() {
-    cout << "Citu Optimizer 1 - commit 4" << endl;
+    cout << "Citu Optimizer 1 - commit 5" << endl;
 }
 
 int loadIrOrFail(const string& inputFile) {
@@ -494,22 +494,34 @@ void writeOptIr(const string& outputFile) {
     cout << "wrote " << outputFile << " (" << quadCount() << " quads)" << endl;
 }
 
+void printQuadCountSummary(int beforeCount, int afterCount) {
+    int dropped = beforeCount - afterCount;
+    cout << "quad count before: " << beforeCount << endl;
+    cout << "quad count after: " << afterCount << endl;
+    cout << "quads removed: " << dropped << endl;
+}
+
 int main() {
     string inputFile = "ir.txt";
     string outputFile = "ir_opt.txt";
+    int beforeCount = 0;
+    int afterCount = 0;
 
     printPhaseBanner();
     if (loadIrOrFail(inputFile) == 0) {
         return 1;
     }
 
+    beforeCount = quadCount();
     cout << "before:" << endl;
     printAllQuads(quads);
 
     runOptimizerHooks();
 
+    afterCount = quadCount();
     cout << "after:" << endl;
     printAllQuads(quads);
+    printQuadCountSummary(beforeCount, afterCount);
     writeOptIr(outputFile);
 
     return 0;
