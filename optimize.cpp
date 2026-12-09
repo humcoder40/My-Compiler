@@ -476,7 +476,7 @@ void runOptimizerHooks() {
 }
 
 void printPhaseBanner() {
-    cout << "Citu Optimizer 1 - commit 5" << endl;
+    cout << "Citu Optimizer 1 - commit 6" << endl;
 }
 
 int loadIrOrFail(const string& inputFile) {
