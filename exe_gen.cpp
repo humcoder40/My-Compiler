@@ -122,7 +122,7 @@ void loadQuadsFromIr(const string& path) {
 }
 
 void printPhaseBanner() {
-    cout << "Citu Exe Gen - commit 1" << endl;
+    cout << "Citu Exe Gen - commit 2" << endl;
 }
 
 int loadIrOrFail(const string& inputFile) {
@@ -135,8 +135,107 @@ int loadIrOrFail(const string& inputFile) {
     return 1;
 }
 
+bool isDigitChar(char c) {
+    return c >= '0' && c <= '9';
+}
+
+bool isNumberString(const string& s) {
+    if (s.size() == 0) return false;
+    int i = 0;
+    if (s[0] == '-' || s[0] == '+') i = 1;
+    if (i >= (int)s.size()) return false;
+    int dots = 0;
+    for (; i < (int)s.size(); i++) {
+        if (s[i] == '.') {
+            dots = dots + 1;
+            if (dots > 1) return false;
+        } else if (!isDigitChar(s[i])) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool isStringLiteral(const string& s) {
+    if (s.size() < 2) return false;
+    if (s[0] != '"') return false;
+    if (s[s.size() - 1] != '"') return false;
+    return true;
+}
+
+bool isIgnoredName(const string& s) {
+    if (s.size() == 0) return true;
+    if (s == "_") return true;
+    if (isNumberString(s)) return true;
+    if (isStringLiteral(s)) return true;
+    return false;
+}
+
+bool nameAlreadyInList(const vector<string>& names, const string& name) {
+    for (int i = 0; i < (int)names.size(); i++) {
+        if (names[i] == name) return true;
+    }
+    return false;
+}
+
+void maybeAddName(vector<string>& names, const string& name) {
+    if (isIgnoredName(name)) return;
+    if (nameAlreadyInList(names, name)) return;
+    names.push_back(name);
+}
+
+string sanitizeCName(const string& name) {
+    string out = "";
+    for (int i = 0; i < (int)name.size(); i++) {
+        char c = name[i];
+        if (c == '.') {
+            out = out + "_";
+        } else {
+            out = out + c;
+        }
+    }
+    return out;
+}
+
+vector<string> collectVarNames() {
+    vector<string> names;
+    for (int i = 0; i < (int)quads.size(); i++) {
+        Quad q = quads[i];
+        if (q.op == "Label" || q.op == "goto") {
+            continue;
+        }
+        maybeAddName(names, q.arg1);
+        maybeAddName(names, q.arg2);
+        maybeAddName(names, q.result);
+    }
+    return names;
+}
+
+void writeStubOutC(const string& path) {
+    vector<string> names = collectVarNames();
+    ofstream fout(path.c_str());
+    if (!fout.is_open()) {
+        cout << "cant write " << path << endl;
+        return;
+    }
+
+    fout << "#include <stdio.h>\n";
+    fout << "\n";
+    for (int i = 0; i < (int)names.size(); i++) {
+        fout << "int " << sanitizeCName(names[i]) << ";\n";
+    }
+    fout << "\n";
+    fout << "int main() {\n";
+    fout << "    return 0;\n";
+    fout << "}\n";
+    fout.close();
+
+    cout << "wrote stub " << path << " with " << names.size() << " vars" << endl;
+}
+
 int main() {
     string inputFile = "ir_opt.txt";
+    string outputFile = "out.c";
 
     printPhaseBanner();
     if (loadIrOrFail(inputFile) == 0) {
@@ -145,5 +244,6 @@ int main() {
 
     printAllQuads(quads);
     cout << "loaded " << quadCount() << " quads for exe gen" << endl;
+    writeStubOutC(outputFile);
     return 0;
 }
