@@ -122,7 +122,7 @@ void loadQuadsFromIr(const string& path) {
 }
 
 void printPhaseBanner() {
-    cout << "Citu Exe Gen - commit 2" << endl;
+    cout << "Citu Exe Gen - commit 3" << endl;
 }
 
 int loadIrOrFail(const string& inputFile) {
@@ -211,7 +211,55 @@ vector<string> collectVarNames() {
     return names;
 }
 
-void writeStubOutC(const string& path) {
+string emitOperand(const string& s) {
+    if (isIgnoredName(s) && !isNumberString(s)) {
+        return "0";
+    }
+    if (isNumberString(s)) {
+        return s;
+    }
+    if (isStringLiteral(s)) {
+        return s;
+    }
+    return sanitizeCName(s);
+}
+
+bool isArithOp(const string& op) {
+    if (op == "+") return true;
+    if (op == "-") return true;
+    if (op == "*") return true;
+    if (op == "/") return true;
+    return false;
+}
+
+string emitOneQuadLine(const Quad& q) {
+    if (q.op == "=") {
+        string left = emitOperand(q.result);
+        string right = emitOperand(q.arg1);
+        return "    " + left + " = " + right + ";\n";
+    }
+    if (isArithOp(q.op)) {
+        string dest = emitOperand(q.result);
+        string a = emitOperand(q.arg1);
+        string b = emitOperand(q.arg2);
+        return "    " + dest + " = " + a + " " + q.op + " " + b + ";\n";
+    }
+    return "";
+}
+
+int emitArithAssignBody(ofstream& fout) {
+    int emitted = 0;
+    for (int i = 0; i < (int)quads.size(); i++) {
+        string line = emitOneQuadLine(quads[i]);
+        if (line.size() > 0) {
+            fout << line;
+            emitted = emitted + 1;
+        }
+    }
+    return emitted;
+}
+
+void writeOutC(const string& path) {
     vector<string> names = collectVarNames();
     ofstream fout(path.c_str());
     if (!fout.is_open()) {
@@ -226,11 +274,12 @@ void writeStubOutC(const string& path) {
     }
     fout << "\n";
     fout << "int main() {\n";
+    int emitted = emitArithAssignBody(fout);
     fout << "    return 0;\n";
     fout << "}\n";
     fout.close();
 
-    cout << "wrote stub " << path << " with " << names.size() << " vars" << endl;
+    cout << "wrote " << path << " with " << names.size() << " vars, " << emitted << " arith/assign lines" << endl;
 }
 
 int main() {
@@ -244,6 +293,6 @@ int main() {
 
     printAllQuads(quads);
     cout << "loaded " << quadCount() << " quads for exe gen" << endl;
-    writeStubOutC(outputFile);
+    writeOutC(outputFile);
     return 0;
 }
