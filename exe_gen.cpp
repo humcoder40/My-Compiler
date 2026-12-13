@@ -122,7 +122,7 @@ void loadQuadsFromIr(const string& path) {
 }
 
 void printPhaseBanner() {
-    cout << "Citu Exe Gen - commit 5" << endl;
+    cout << "Citu Exe Gen - commit 6" << endl;
 }
 
 int loadIrOrFail(const string& inputFile) {
@@ -197,18 +197,61 @@ string sanitizeCName(const string& name) {
     return out;
 }
 
+bool looksLikeLabelName(const string& s) {
+    if (s.size() < 2) return false;
+    if (s[0] != 'L') return false;
+    for (int i = 1; i < (int)s.size(); i++) {
+        if (!isDigitChar(s[i])) return false;
+    }
+    return true;
+}
+
+vector<string> collectArrayNames() {
+    vector<string> names;
+    for (int i = 0; i < (int)quads.size(); i++) {
+        Quad q = quads[i];
+        if (q.op == "[]=" || q.op == "=[]") {
+            maybeAddName(names, q.arg1);
+        }
+    }
+    return names;
+}
+
+bool isArrayName(const vector<string>& arrays, const string& name) {
+    for (int i = 0; i < (int)arrays.size(); i++) {
+        if (arrays[i] == name) return true;
+    }
+    return false;
+}
+
 vector<string> collectVarNames() {
+    vector<string> arrays = collectArrayNames();
     vector<string> names;
     for (int i = 0; i < (int)quads.size(); i++) {
         Quad q = quads[i];
         if (q.op == "Label" || q.op == "goto") {
             continue;
         }
+        if (q.op == "ifFalse") {
+            maybeAddName(names, q.arg1);
+            continue;
+        }
+        if (q.op == "[]=" || q.op == "=[]") {
+            maybeAddName(names, q.arg2);
+            maybeAddName(names, q.result);
+            continue;
+        }
         maybeAddName(names, q.arg1);
         maybeAddName(names, q.arg2);
         maybeAddName(names, q.result);
     }
-    return names;
+    vector<string> onlyVars;
+    for (int i = 0; i < (int)names.size(); i++) {
+        if (isArrayName(arrays, names[i])) continue;
+        if (looksLikeLabelName(names[i])) continue;
+        onlyVars.push_back(names[i]);
+    }
+    return onlyVars;
 }
 
 string emitOperand(const string& s) {
@@ -255,6 +298,34 @@ string emitInputLine(const Quad& q) {
     return "    scanf(\"%d\", &" + v + ");\n";
 }
 
+string emitLabelLine(const Quad& q) {
+    return sanitizeCName(q.arg1) + ":\n";
+}
+
+string emitGotoLine(const Quad& q) {
+    return "    goto " + sanitizeCName(q.arg1) + ";\n";
+}
+
+string emitIfFalseLine(const Quad& q) {
+    string cond = emitOperand(q.arg1);
+    string lab = sanitizeCName(q.result);
+    return "    if (!(" + cond + ")) goto " + lab + ";\n";
+}
+
+string emitArrayStoreLine(const Quad& q) {
+    string arr = emitOperand(q.arg1);
+    string idx = emitOperand(q.arg2);
+    string val = emitOperand(q.result);
+    return "    " + arr + "[" + idx + "] = " + val + ";\n";
+}
+
+string emitArrayLoadLine(const Quad& q) {
+    string arr = emitOperand(q.arg1);
+    string idx = emitOperand(q.arg2);
+    string dest = emitOperand(q.result);
+    return "    " + dest + " = " + arr + "[" + idx + "];\n";
+}
+
 string emitOneQuadLine(const Quad& q) {
     if (q.op == "=") {
         string left = emitOperand(q.result);
@@ -279,6 +350,21 @@ string emitOneQuadLine(const Quad& q) {
     if (q.op == "input") {
         return emitInputLine(q);
     }
+    if (q.op == "Label") {
+        return emitLabelLine(q);
+    }
+    if (q.op == "goto") {
+        return emitGotoLine(q);
+    }
+    if (q.op == "ifFalse") {
+        return emitIfFalseLine(q);
+    }
+    if (q.op == "[]=") {
+        return emitArrayStoreLine(q);
+    }
+    if (q.op == "=[]") {
+        return emitArrayLoadLine(q);
+    }
     return "";
 }
 
@@ -296,6 +382,7 @@ int emitBodyLines(ofstream& fout) {
 
 void writeOutC(const string& path) {
     vector<string> names = collectVarNames();
+    vector<string> arrays = collectArrayNames();
     ofstream fout(path.c_str());
     if (!fout.is_open()) {
         cout << "cant write " << path << endl;
@@ -307,6 +394,9 @@ void writeOutC(const string& path) {
     for (int i = 0; i < (int)names.size(); i++) {
         fout << "int " << sanitizeCName(names[i]) << ";\n";
     }
+    for (int i = 0; i < (int)arrays.size(); i++) {
+        fout << "int " << sanitizeCName(arrays[i]) << "[100];\n";
+    }
     fout << "\n";
     fout << "int main() {\n";
     int emitted = emitBodyLines(fout);
@@ -314,7 +404,7 @@ void writeOutC(const string& path) {
     fout << "}\n";
     fout.close();
 
-    cout << "wrote " << path << " with " << names.size() << " vars, " << emitted << " emit lines" << endl;
+    cout << "wrote " << path << " with " << names.size() << " vars, " << arrays.size() << " arrays, " << emitted << " emit lines" << endl;
 }
 
 int main() {
