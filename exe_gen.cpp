@@ -122,7 +122,7 @@ void loadQuadsFromIr(const string& path) {
 }
 
 void printPhaseBanner() {
-    cout << "Citu Exe Gen - commit 4" << endl;
+    cout << "Citu Exe Gen - commit 5" << endl;
 }
 
 int loadIrOrFail(const string& inputFile) {
@@ -242,6 +242,19 @@ bool isCompareOp(const string& op) {
     return false;
 }
 
+string emitPrintLine(const Quad& q) {
+    if (isStringLiteral(q.arg1)) {
+        return "    printf(\"%s\\n\", " + q.arg1 + ");\n";
+    }
+    string v = emitOperand(q.arg1);
+    return "    printf(\"%d\\n\", " + v + ");\n";
+}
+
+string emitInputLine(const Quad& q) {
+    string v = emitOperand(q.result);
+    return "    scanf(\"%d\", &" + v + ");\n";
+}
+
 string emitOneQuadLine(const Quad& q) {
     if (q.op == "=") {
         string left = emitOperand(q.result);
@@ -259,6 +272,12 @@ string emitOneQuadLine(const Quad& q) {
         string a = emitOperand(q.arg1);
         string b = emitOperand(q.arg2);
         return "    " + dest + " = (" + a + " " + q.op + " " + b + ") ? 1 : 0;\n";
+    }
+    if (q.op == "print") {
+        return emitPrintLine(q);
+    }
+    if (q.op == "input") {
+        return emitInputLine(q);
     }
     return "";
 }
