@@ -2,6 +2,7 @@
 #include <fstream>
 #include <string>
 #include <vector>
+#include <cstdlib>
 using namespace std;
 
 struct Quad {
@@ -122,7 +123,7 @@ void loadQuadsFromIr(const string& path) {
 }
 
 void printPhaseBanner() {
-    cout << "Citu Exe Gen - commit 6" << endl;
+    cout << "Citu Exe Gen - commit 7" << endl;
 }
 
 int loadIrOrFail(const string& inputFile) {
@@ -407,9 +408,61 @@ void writeOutC(const string& path) {
     cout << "wrote " << path << " with " << names.size() << " vars, " << arrays.size() << " arrays, " << emitted << " emit lines" << endl;
 }
 
+string quoteIfNeeded(const string& s) {
+    if (s.find(' ') == string::npos) return s;
+    return "\"" + s + "\"";
+}
+
+string findGppCompiler() {
+    string full = "C:\\Users\\Asus\\AppData\\Local\\Microsoft\\WinGet\\Packages\\BrechtSanders.WinLibs.POSIX.UCRT_Microsoft.Winget.Source_8wekyb3d8bbwe\\mingw64\\bin\\g++.exe";
+    ifstream check(full.c_str());
+    if (check.is_open()) {
+        check.close();
+        return full;
+    }
+    return "g++";
+}
+
+int linkToExe(const string& cFile, const string& exeFile) {
+    string gpp = findGppCompiler();
+    string cmd = quoteIfNeeded(gpp);
+    cmd = cmd + " ";
+    cmd = cmd + cFile;
+    cmd = cmd + " -o ";
+    cmd = cmd + exeFile;
+    cout << "linking: " << cmd << endl;
+    int code = system(cmd.c_str());
+    if (code != 0) {
+        cout << "link failed code " << code << endl;
+        return 0;
+    }
+    cout << "built " << exeFile << endl;
+    return 1;
+}
+
+int runExeDemo(const string& exeFile) {
+    ofstream fin("demo_input.txt");
+    if (!fin.is_open()) {
+        cout << "cant write demo_input.txt" << endl;
+        return 0;
+    }
+    fin << "10\n";
+    fin << "20\n";
+    fin.close();
+
+    string cmd = exeFile;
+    cmd = cmd + " < demo_input.txt";
+    cout << "running demo: " << cmd << endl;
+    int code = system(cmd.c_str());
+    cout << "demo exit code " << code << endl;
+    remove("demo_input.txt");
+    return 1;
+}
+
 int main() {
     string inputFile = "ir_opt.txt";
     string outputFile = "out.c";
+    string exeFile = "program.exe";
 
     printPhaseBanner();
     if (loadIrOrFail(inputFile) == 0) {
@@ -419,5 +472,9 @@ int main() {
     printAllQuads(quads);
     cout << "loaded " << quadCount() << " quads for exe gen" << endl;
     writeOutC(outputFile);
+    if (linkToExe(outputFile, exeFile) == 0) {
+        return 1;
+    }
+    runExeDemo(exeFile);
     return 0;
 }
