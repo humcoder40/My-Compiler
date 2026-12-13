@@ -122,7 +122,7 @@ void loadQuadsFromIr(const string& path) {
 }
 
 void printPhaseBanner() {
-    cout << "Citu Exe Gen - commit 3" << endl;
+    cout << "Citu Exe Gen - commit 4" << endl;
 }
 
 int loadIrOrFail(const string& inputFile) {
@@ -232,6 +232,16 @@ bool isArithOp(const string& op) {
     return false;
 }
 
+bool isCompareOp(const string& op) {
+    if (op == "<") return true;
+    if (op == ">") return true;
+    if (op == "<=") return true;
+    if (op == ">=") return true;
+    if (op == "==") return true;
+    if (op == "!=") return true;
+    return false;
+}
+
 string emitOneQuadLine(const Quad& q) {
     if (q.op == "=") {
         string left = emitOperand(q.result);
@@ -244,10 +254,16 @@ string emitOneQuadLine(const Quad& q) {
         string b = emitOperand(q.arg2);
         return "    " + dest + " = " + a + " " + q.op + " " + b + ";\n";
     }
+    if (isCompareOp(q.op)) {
+        string dest = emitOperand(q.result);
+        string a = emitOperand(q.arg1);
+        string b = emitOperand(q.arg2);
+        return "    " + dest + " = (" + a + " " + q.op + " " + b + ") ? 1 : 0;\n";
+    }
     return "";
 }
 
-int emitArithAssignBody(ofstream& fout) {
+int emitBodyLines(ofstream& fout) {
     int emitted = 0;
     for (int i = 0; i < (int)quads.size(); i++) {
         string line = emitOneQuadLine(quads[i]);
@@ -274,12 +290,12 @@ void writeOutC(const string& path) {
     }
     fout << "\n";
     fout << "int main() {\n";
-    int emitted = emitArithAssignBody(fout);
+    int emitted = emitBodyLines(fout);
     fout << "    return 0;\n";
     fout << "}\n";
     fout.close();
 
-    cout << "wrote " << path << " with " << names.size() << " vars, " << emitted << " arith/assign lines" << endl;
+    cout << "wrote " << path << " with " << names.size() << " vars, " << emitted << " emit lines" << endl;
 }
 
 int main() {
