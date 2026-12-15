@@ -1,95 +1,134 @@
 # Citu Compiler
 
-This is our Compiler Construction project. We made a small language called **Citu** (C-like, but with Urdu-style keywords) and built a full compiler for it — from source code all the way to a working `.exe`.
+This repo is our **Compiler Construction** project.
+
+We invented a small language called **Citu**, then built a compiler that can:
+
+1. read a Citu program  
+2. check it  
+3. turn it into intermediate code  
+4. optimize that code a bit  
+5. finally make a real Windows program (`.exe`) you can run  
+
+So yeah — it’s a full mini compiler, not just a lexer demo.
 
 ---
 
-## What is Citu?
+## What is Citu? (super simple)
 
-Citu looks like C, but the keywords are renamed. Examples:
+Citu is basically **C with different keyword names**.
 
-| Citu | Meaning |
-|------|---------|
-| `khali` | void |
-| `asal` | main (function name) |
-| `agar` / `warna` | if / else |
-| `jabtak` | while |
-| `dikhao` / `poocho` | print / input |
-| `medalo` | assign (`=`) |
-| `shro` / `khatam` | `{` / `}` |
-| `dhancha` | struct |
-| `nikal` | break |
+Instead of normal English keywords, we use Urdu-style words:
 
-Tiny example:
+- `agar` = if  
+- `warna` = else  
+- `jabtak` = while  
+- `dikhao` = print / show something  
+- `poocho` = ask for input  
+- `medalo` = put value into a variable (`=`)  
+- `shro` / `khatam` = start / end of a block (`{` / `}`)  
+- `khali asal()` = like `void main()`  
+
+### Example program
 
 ```citu
 khali asal() shro
-    int a;
-    int b;
+    int qeemat1;
+    int qeemat2;
     int jama;
+
     dikhao("Enter first number: ");
-    poocho(a);
+    poocho(qeemat1);
+
     dikhao("Enter second number: ");
-    poocho(b);
-    jama medalo a + b;
+    poocho(qeemat2);
+
+    jama medalo qeemat1 + qeemat2;
     dikhao("Total sum is: ", jama);
 khatam
 ```
 
-More copy-paste samples are in `sample_codes.txt`.
+What this does:
+
+- asks for two numbers  
+- adds them  
+- prints the sum  
+
+If you want more examples to copy-paste for demos, open `sample_codes.txt`.
 
 ---
 
-## Compiler pipeline
+## How the compiler works (big picture)
 
-We split the compiler into phases (each phase is basically one `.cpp` file):
+A compiler doesn’t do everything in one giant step.  
+We broke ours into **phases**. Each phase has its own `.cpp` file.
+
+Think of it like a factory line:
 
 ```
-sample_input.citu
-       |
-       v
-   lexer.cpp      -->  tokens.txt
-       |
-       v
-   parser.cpp     -->  tree.json
-       |
-       v
-   semantic.cpp   -->  symbols.txt + semantic report
-       |
-       v
-   codegen.cpp    -->  ir.txt          (TAC / quads)
-       |
-       v
-   optimize.cpp   -->  ir_opt.txt      (constant folding, DCE, peeps)
-       |
-       v
-   exe_gen.cpp    -->  out.c  -->  g++  -->  program.exe
+Your Citu code (.citu)
+        |
+        |  1) Lexer     -> breaks code into tokens
+        |  2) Parser    -> checks structure, makes a tree
+        |  3) Semantic  -> checks meaning (types, declarations)
+        |  4) CodeGen   -> makes intermediate code (IR)
+        |  5) Optimize  -> cleans IR (faster/smaller, same meaning)
+        |  6) Exe Gen   -> makes real C, then links to .exe
+        v
+   program.exe  (you can run this)
 ```
 
-### What each phase does (short)
+### What each phase means in plain English
 
-1. **Lex** — cut the source into tokens  
-2. **Parse** — check structure, build AST  
-3. **Semantic** — symbol table + type/scope checks  
-4. **Code Gen** — make intermediate code (IR / TAC)  
-5. **Optimize** — clean IR (folding, dead temps, small peeps) without changing meaning  
-6. **Exe Gen + Linker** — turn IR into C (`out.c`), then link with `g++` into `program.exe`
+**1. Lexer (`lexer.cpp`)**  
+Reads the file letter by letter and cuts it into “words” (tokens).  
+Example outputs go into `tokens.txt`.
 
-There is also `citu.cpp` — a small terminal menu that runs the whole pipeline for you.
+**2. Parser (`parser.cpp`)**  
+Checks if those tokens form valid program structure.  
+Builds a tree of the program (`tree.json`).
+
+**3. Semantic analyzer (`semantic.cpp`)**  
+Asks: does this program make sense?  
+- Is this variable declared?  
+- Did we declare it twice?  
+- Are types okay?  
+Writes symbol info / errors.
+
+**4. Code generator (`codegen.cpp`)**  
+Turns the program into simple intermediate instructions (TAC / quads).  
+This is not final machine code yet. Output: `ir.txt`.
+
+**5. Optimizer (`optimize.cpp`)**  
+Improves that IR a little:  
+- constant folding (`10+20` → `30`)  
+- remove unused temps  
+- small cleanups like `x+0`  
+Same program behavior. Output: `ir_opt.txt`.
+
+**6. Exe generator (`exe_gen.cpp`)**  
+Reads optimized IR, writes normal C code (`out.c`), then uses `g++` to build `program.exe`.
+
+We also made:
+
+- `citu.cpp` → terminal menu to run everything easily  
+- `ui.py` → simple GUI (paste code → Run → see output)
 
 ---
 
-## Requirements
+## What you need installed
 
 - Windows  
-- `g++` (MinGW / WinLibs) on PATH, **or** the WinLibs path we used in `exe_gen.cpp` / `citu.cpp`  
-- For the UI only: Python 3 (tkinter is usually included)
+- `g++` (MinGW / WinLibs)  
+- Python 3 only if you want the GUI (`ui.py`)
+
+If `g++` is missing, install WinLibs/MinGW and add its `bin` folder to PATH.
 
 ---
 
-## How to build the tools
+## How to build (first time)
 
-Open a terminal in this project folder and compile each stage (or use option 4 in `citu.exe`):
+Open terminal in this project folder and run:
 
 ```bat
 g++ -o lexer.exe lexer.cpp
@@ -101,16 +140,19 @@ g++ -o exe_gen.exe exe_gen.cpp
 g++ -o citu.exe citu.cpp
 ```
 
-`*.exe` files are gitignored — you build them locally.
+Or just open `citu.exe` / `run_citu.bat` and choose option **4** (rebuild all tools).
+
+Note: `.exe` files are ignored by git. Everyone builds them on their own PC.
 
 ---
 
-## How to run (easiest ways)
+## How to run the project
 
-### Option A — Terminal menu (`citu.exe`)
+### Easiest: terminal menu
 
-1. Build `citu.exe` (see above), or double-click `run_citu.bat`  
-2. Menu:
+1. Double-click `run_citu.bat`  
+   (or run `citu.exe`)  
+2. You’ll see a menu like:
 
 ```
 1) Compile sample_input.citu (full pipeline)
@@ -121,12 +163,18 @@ g++ -o citu.exe citu.cpp
 0) Exit
 ```
 
-3. Press `1` to compile the current sample  
-4. Press `3` to run the generated program (type numbers if it asks)
+3. Press **1** to compile the default sample  
+4. Press **3** to run the generated program  
+5. If it asks for numbers, type them (example: `10` then `20`)
 
-### Option B — Step by step (manual)
+That’s the normal student demo flow.
 
-Put your code in `sample_input.citu`, then run in order:
+---
+
+### Manual way (one tool at a time)
+
+1. Put your code in `sample_input.citu`  
+2. Run these in order:
 
 ```bat
 lexer.exe
@@ -138,7 +186,11 @@ exe_gen.exe
 program.exe
 ```
 
-### Option C — GUI (`ui.py`)
+This is useful when you want to show each phase separately in viva.
+
+---
+
+### GUI way
 
 ```bat
 python ui.py
@@ -146,68 +198,94 @@ python ui.py
 
 or double-click `run_ui.bat`.
 
-- Paste Citu code in the top box  
-- Put `poocho` inputs in the input box (one value per line)  
-- Hit **Run**  
-- Output shows at the bottom  
+Then:
+
+1. paste Citu code on top  
+2. put inputs for `poocho` in the input box (one per line)  
+3. click **Run**  
+4. read the output panel  
 
 ---
 
-## Important files
+## Project files (what matters)
 
-### Source (the actual compiler)
+### Compiler source (learn these)
 
-| File | Role |
-|------|------|
-| `lexer.cpp` | Lexical analysis |
-| `parser.cpp` | Syntax / AST |
-| `semantic.cpp` | Semantic checks |
-| `codegen.cpp` | IR generation |
-| `optimize.cpp` | IR optimizations |
-| `exe_gen.cpp` | Exe gen + link |
-| `citu.cpp` | Terminal driver / menu |
+| File | Job |
+|------|-----|
+| `lexer.cpp` | tokens |
+| `parser.cpp` | parse tree |
+| `semantic.cpp` | meaning checks |
+| `codegen.cpp` | IR |
+| `optimize.cpp` | optimize IR |
+| `exe_gen.cpp` | make exe |
+| `citu.cpp` | menu / driver |
 
-### Helpers / demos
+### Helpful extras
 
-| File | Role |
-|------|------|
-| `sample_input.citu` | Default program the tools read |
-| `sample_codes.txt` | Extra sample programs for demos |
-| `ui.py` | Simple GUI runner |
-| `run_citu.bat` / `run_ui.bat` | Double-click launchers |
+| File | Job |
+|------|-----|
+| `sample_input.citu` | default program being compiled |
+| `sample_codes.txt` | more sample programs for demos |
+| `ui.py` | GUI runner |
+| `run_citu.bat` | open terminal compiler |
+| `run_ui.bat` | open GUI |
 
-### Generated outputs (not important to commit)
+### Generated files (don’t stress these)
 
-`tokens.txt`, `tree.json`, `symbols.txt`, `ir.txt`, `ir_opt.txt`, `out.c`, `program.exe`, etc.  
-These get recreated when you run the pipeline. They are in `.gitignore`.
+These are created automatically when you run the compiler:
 
----
+- `tokens.txt`  
+- `tree.json`  
+- `symbols.txt`  
+- `ir.txt`  
+- `ir_opt.txt`  
+- `out.c`  
+- `program.exe`  
 
-## Optimizations we did
-
-In `optimize.cpp` (on IR):
-
-- **Constant folding** — e.g. `10 + 20` becomes `30` at compile time  
-- **Dead code / dead temp removal** — drop unused results  
-- Small peeps like `x+0`, `x*1`, useless copies  
-
-Viva line: *same program behavior, better / smaller IR*.
+They’re useful for showing “look, this phase produced this file,” but we don’t need to hand-write them.
 
 ---
 
-## Quick demo tip (viva / class)
+## Good demo for class / viva
 
-1. Open `sample_codes.txt`, copy Sample 1 into `sample_input.citu` (or the UI)  
-2. Run full pipeline (`citu.exe` → option 1, or UI Run)  
-3. Show `tokens.txt` → `ir.txt` → `ir_opt.txt` → `program.exe`  
-4. Run with inputs `10` and `20` → should print total `30`
+1. Open `sample_codes.txt` and copy a simple sample  
+2. Paste into `sample_input.citu` (or UI)  
+3. Run full compile (`citu.exe` → option 1)  
+4. Show a few outputs:
+   - `tokens.txt` (lexer worked)  
+   - `ir.txt` (codegen worked)  
+   - `ir_opt.txt` (optimizer worked)  
+5. Run `program.exe` with `10` and `20`  
+6. It should print something like **Total sum is: 30**
+
+If someone asks what optimization is:  
+**“We improve IR so it’s smaller/faster, but the program still does the same thing.”**
 
 ---
 
-## Notes
+## Common problems
 
-- `Plan/` is for our internal planning and is gitignored  
-- Submission language doc is under `Documents/`  
-- This is a student project style codebase (separate `.cpp` tools per phase), not a fancy multi-folder framework  
+**`g++` not found**  
+Install MinGW/WinLibs and fix PATH, then rebuild.
 
-If something fails with “g++ not found”, install MinGW/WinLibs or fix PATH, then rebuild.
+**`program.exe` missing**  
+You didn’t finish the pipeline. Run option 1 in `citu.exe` first.
+
+**Semantic errors**  
+Your Citu code has undeclared variables / bad types. Fix the source and compile again.
+
+**UI opens but no output**  
+Make sure you clicked **Run**, and Python can find the `.exe` tools in this folder.
+
+---
+
+## Final note
+
+This is a student project on purpose:
+
+- one `.cpp` per phase  
+- simple file outputs between phases  
+- easy to explain in viva  
+
+Not a huge industrial compiler — but it works end-to-end, and that’s the point.
