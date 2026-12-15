@@ -1,3 +1,8 @@
+// lexer.cpp - phase 1 of the citu compiler (lexical analysis)
+// reads sample_input.citu and chops it into tokens -> tokens.txt
+// token line format: <line, TYPE, lexeme>  (parser.cpp has to match this)
+// pipeline: source -> lexer -> tokens.txt -> parser -> tree.json
+
 #include <iostream>
 #include <fstream>
 #include <string>
@@ -5,6 +10,7 @@
 #include <cctype>
 using namespace std;
 
+// checking ranges by hand instead of isalpha
 bool isLetter(char c) {
     return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_';
 }
@@ -17,6 +23,7 @@ bool isSpaceChar(char c) {
     return c == ' ' || c == '\t' || c == '\r' || c == '\n';
 }
 
+// not really used in main lexing, just a helper
 bool startsWith(const string& s, int i, const string& word) {
     if (i + (int)word.size() > (int)s.size()) return false;
     for (int k = 0; k < (int)word.size(); k++) {
@@ -25,6 +32,9 @@ bool startsWith(const string& s, int i, const string& word) {
     return true;
 }
 
+// keywords of citu (khali = void, agar = if, warna = else, jabtak = while,
+// dohrao = for, chuno = switch, soorat = case, baqi = default, nikal = break,
+// jari = continue, wapis = return, dhancha = struct, dikhao = print, poocho = input)
 bool isKeywordWord(const string& w) {
     if (w == "int") return true;
     if (w == "float") return true;
@@ -46,6 +56,7 @@ bool isKeywordWord(const string& w) {
     return false;
 }
 
+// keyword -> token type (parser matches these exact strings!)
 string keywordTypeName(const string& w) {
     if (w == "int") return "KEYWORD_INT";
     if (w == "float") return "KEYWORD_FLOAT";
@@ -67,6 +78,7 @@ string keywordTypeName(const string& w) {
     return "UNKNOWN";
 }
 
+// shro / khatam = { and }, treated as punctuation
 bool isBlockWord(const string& w) {
     return w == "shro" || w == "khatam";
 }
@@ -77,10 +89,12 @@ string blockTypeName(const string& w) {
     return "UNKNOWN";
 }
 
+// medalo is the = of citu
 bool isAssignWord(const string& w) {
     return w == "medalo";
 }
 
+// builds "<line, TYPE, lexeme>", parseTokenLine in parser splits it back
 string makeTokenLine(int line, const string& typeName, const string& lexeme) {
     string out = "<";
     out = out + to_string(line);
@@ -96,6 +110,7 @@ void addToken(vector<string>& tokens, int line, const string& typeName, const st
     tokens.push_back(makeTokenLine(line, typeName, lexeme));
 }
 
+// read whole file into a string (empty string if it cant open)
 string readWholeFile(const string& path) {
     ifstream fin(path.c_str());
     if (!fin.is_open()) {
@@ -105,12 +120,13 @@ string readWholeFile(const string& path) {
     string all = "";
     string line;
     while (getline(fin, line)) {
-        all = all + line + "\n";
+        all = all + line + "\n";   // getline eats the newline, add back for line count
     }
     fin.close();
     return all;
 }
 
+// tokens.txt = lexer output / parser input
 void writeTokensFile(const string& path, const vector<string>& tokens) {
     ofstream fout(path.c_str());
     if (!fout.is_open()) {
@@ -123,6 +139,7 @@ void writeTokensFile(const string& path, const vector<string>& tokens) {
     fout.close();
 }
 
+// skip whitespace, count newlines
 void skipSpaces(const string& src, int& i, int& line) {
     while (i < (int)src.size() && isSpaceChar(src[i])) {
         if (src[i] == '\n') line++;
@@ -130,12 +147,14 @@ void skipSpaces(const string& src, int& i, int& line) {
     }
 }
 
+// skip // comment, stops before the newline (skipSpaces counts the line)
 void skipLineComment(const string& src, int& i, int& line) {
     if (i + 1 < (int)src.size() && src[i] == '/' && src[i + 1] == '/') {
         while (i < (int)src.size() && src[i] != '\n') i++;
     }
 }
 
+// letters/digits/underscore, first char already checked by caller
 string readIdentifier(const string& src, int& i) {
     string w = "";
     while (i < (int)src.size() && (isLetter(src[i]) || isDigit(src[i]))) {
@@ -145,6 +164,7 @@ string readIdentifier(const string& src, int& i) {
     return w;
 }
 
+// int or float, dot only counts if a digit follows it
 string readNumber(const string& src, int& i, bool& isFloat) {
     string w = "";
     isFloat = false;
@@ -164,6 +184,7 @@ string readNumber(const string& src, int& i, bool& isFloat) {
     return w;
 }
 
+// returns the string without the quotes, warns if newline comes first
 string readStringLiteral(const string& src, int& i, int line) {
     string w = "";
     i++;
@@ -179,6 +200,7 @@ string readStringLiteral(const string& src, int& i, int line) {
     return w;
 }
 
+// ==, !=, <=, >=  (must be tried before single char ops)
 bool tryTwoCharOp(const string& src, int& i, string& op) {
     if (i + 1 >= (int)src.size()) return false;
     char a = src[i];
@@ -223,6 +245,8 @@ bool isSingleOpChar(char c) {
            c == '.' || c == ':';
 }
 
+// main scanner loop, order of checks matters:
+// whitespace, comment, string, word, number, 2-char op, 1-char op, unknown
 void lexSource(const string& src, vector<string>& tokens) {
     int i = 0;
     int line = 1;
@@ -231,17 +255,20 @@ void lexSource(const string& src, vector<string>& tokens) {
         skipSpaces(src, i, line);
         if (i >= (int)src.size()) break;
 
+        // comment
         if (i + 1 < (int)src.size() && src[i] == '/' && src[i + 1] == '/') {
             skipLineComment(src, i, line);
             continue;
         }
 
+        // string literal
         if (src[i] == '"') {
             string s = readStringLiteral(src, i, line);
             addToken(tokens, line, "STR_LITERAL", s);
             continue;
         }
 
+        // keywords vs identifiers
         if (isLetter(src[i])) {
             string w = readIdentifier(src, i);
             if (isKeywordWord(w)) {
@@ -256,6 +283,7 @@ void lexSource(const string& src, vector<string>& tokens) {
             continue;
         }
 
+        // numbers
         if (isDigit(src[i])) {
             bool isFloat = false;
             string n = readNumber(src, i, isFloat);
@@ -264,12 +292,14 @@ void lexSource(const string& src, vector<string>& tokens) {
             continue;
         }
 
+        // two char ops first so <= doesnt get split
         string op2 = "";
         if (tryTwoCharOp(src, i, op2)) {
             addToken(tokens, line, twoCharOpType(op2), op2);
             continue;
         }
 
+        // single char ops / punctuation
         if (isSingleOpChar(src[i])) {
             char c = src[i];
             string one = "";
@@ -279,11 +309,14 @@ void lexSource(const string& src, vector<string>& tokens) {
             continue;
         }
 
+        // nothing matched, report and skip
         cout << "unknown char '" << src[i] << "' at line " << line << endl;
         i++;
     }
 }
 
+// reads sample_input.citu, writes tokens.txt, prints first few tokens
+// returns 1 if input is empty/missing
 int main() {
     string inputFile = "sample_input.citu";
     string outputFile = "tokens.txt";
@@ -303,6 +336,7 @@ int main() {
 
     cout << "done. wrote " << tokens.size() << " tokens to " << outputFile << endl;
 
+    // quick preview for debugging
     int show = 10;
     if ((int)tokens.size() < show) show = (int)tokens.size();
     cout << "first tokens:" << endl;

@@ -1,3 +1,7 @@
+// exe_gen.cpp - last stage of citu
+// reads ir_opt.txt, writes out.c, compiles it with g++ to program.exe
+// then runs it once with demo inputs
+
 #include <iostream>
 #include <fstream>
 #include <string>
@@ -5,6 +9,7 @@
 #include <cstdlib>
 using namespace std;
 
+// quad, same as other stages
 struct Quad {
     string op;
     string arg1;
@@ -56,6 +61,8 @@ string quadToLine(const Quad& q) {
     return s;
 }
 
+// parse one quad line
+// tracks quotes so a comma inside a print string doesnt split it
 bool parseQuadLine(const string& line, Quad& out) {
     if (line.size() < 5) return false;
     if (line[0] != '(') return false;
@@ -87,6 +94,7 @@ bool parseQuadLine(const string& line, Quad& out) {
     return true;
 }
 
+// read ir_opt file
 vector<Quad> readIrFile(const string& path) {
     vector<Quad> result;
     ifstream fin(path.c_str());
@@ -126,6 +134,7 @@ void printPhaseBanner() {
     cout << "Citu Exe Gen - commit 7" << endl;
 }
 
+// 0 if empty (optimize not run?)
 int loadIrOrFail(const string& inputFile) {
     cout << "reading: " << inputFile << endl;
     loadQuadsFromIr(inputFile);
@@ -140,6 +149,7 @@ bool isDigitChar(char c) {
     return c >= '0' && c <= '9';
 }
 
+// constant or variable?
 bool isNumberString(const string& s) {
     if (s.size() == 0) return false;
     int i = 0;
@@ -164,6 +174,7 @@ bool isStringLiteral(const string& s) {
     return true;
 }
 
+// stuff we dont declare as c vars (_, numbers, strings)
 bool isIgnoredName(const string& s) {
     if (s.size() == 0) return true;
     if (s == "_") return true;
@@ -185,6 +196,7 @@ void maybeAddName(vector<string>& names, const string& name) {
     names.push_back(name);
 }
 
+// dots -> underscores so its a valid c name
 string sanitizeCName(const string& name) {
     string out = "";
     for (int i = 0; i < (int)name.size(); i++) {
@@ -198,6 +210,7 @@ string sanitizeCName(const string& name) {
     return out;
 }
 
+// labels look like L1, L2 - dont declare them as ints
 bool looksLikeLabelName(const string& s) {
     if (s.size() < 2) return false;
     if (s[0] != 'L') return false;
@@ -207,6 +220,7 @@ bool looksLikeLabelName(const string& s) {
     return true;
 }
 
+// array name is always arg1 in array ops
 vector<string> collectArrayNames() {
     vector<string> names;
     for (int i = 0; i < (int)quads.size(); i++) {
@@ -225,6 +239,8 @@ bool isArrayName(const vector<string>& arrays, const string& name) {
     return false;
 }
 
+// all vars + temps to declare at top of out.c
+// arrays and labels are removed, handled separately
 vector<string> collectVarNames() {
     vector<string> arrays = collectArrayNames();
     vector<string> names;
@@ -255,6 +271,7 @@ vector<string> collectVarNames() {
     return onlyVars;
 }
 
+// operand -> c text (filler becomes 0)
 string emitOperand(const string& s) {
     if (isIgnoredName(s) && !isNumberString(s)) {
         return "0";
@@ -286,6 +303,7 @@ bool isCompareOp(const string& op) {
     return false;
 }
 
+// print -> printf
 string emitPrintLine(const Quad& q) {
     if (isStringLiteral(q.arg1)) {
         return "    printf(\"%s\\n\", " + q.arg1 + ");\n";
@@ -294,6 +312,7 @@ string emitPrintLine(const Quad& q) {
     return "    printf(\"%d\\n\", " + v + ");\n";
 }
 
+// input -> scanf
 string emitInputLine(const Quad& q) {
     string v = emitOperand(q.result);
     return "    scanf(\"%d\", &" + v + ");\n";
@@ -307,6 +326,7 @@ string emitGotoLine(const Quad& q) {
     return "    goto " + sanitizeCName(q.arg1) + ";\n";
 }
 
+// ifFalse -> jump if cond is 0
 string emitIfFalseLine(const Quad& q) {
     string cond = emitOperand(q.arg1);
     string lab = sanitizeCName(q.result);
@@ -327,6 +347,8 @@ string emitArrayLoadLine(const Quad& q) {
     return "    " + dest + " = " + arr + "[" + idx + "];\n";
 }
 
+// one quad -> one c statement
+// unknown ops (nop) give empty string
 string emitOneQuadLine(const Quad& q) {
     if (q.op == "=") {
         string left = emitOperand(q.result);
@@ -381,6 +403,8 @@ int emitBodyLines(ofstream& fout) {
     return emitted;
 }
 
+// step 1: ir -> out.c
+// globals, arrays are int[100], then main
 void writeOutC(const string& path) {
     vector<string> names = collectVarNames();
     vector<string> arrays = collectArrayNames();
@@ -413,6 +437,7 @@ string quoteIfNeeded(const string& s) {
     return "\"" + s + "\"";
 }
 
+// winlibs g++ if its there, else plain g++
 string findGppCompiler() {
     string full = "C:\\Users\\Asus\\AppData\\Local\\Microsoft\\WinGet\\Packages\\BrechtSanders.WinLibs.POSIX.UCRT_Microsoft.Winget.Source_8wekyb3d8bbwe\\mingw64\\bin\\g++.exe";
     ifstream check(full.c_str());
@@ -423,6 +448,7 @@ string findGppCompiler() {
     return "g++";
 }
 
+// step 2: out.c -> program.exe
 int linkToExe(const string& cFile, const string& exeFile) {
     string gpp = findGppCompiler();
     string cmd = quoteIfNeeded(gpp);
@@ -440,6 +466,7 @@ int linkToExe(const string& cFile, const string& exeFile) {
     return 1;
 }
 
+// step 3: run exe with demo input (10, 20) so input() doesnt hang
 int runExeDemo(const string& exeFile) {
     ofstream fin("demo_input.txt");
     if (!fin.is_open()) {
@@ -459,6 +486,8 @@ int runExeDemo(const string& exeFile) {
     return 1;
 }
 
+// ir_opt -> out.c -> program.exe -> demo run
+// returns 1 if a step fails
 int main() {
     string inputFile = "ir_opt.txt";
     string outputFile = "out.c";

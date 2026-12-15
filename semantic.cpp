@@ -1,9 +1,16 @@
+// Semantic analyzer for citu
+// Reads tokens.txt from the lexer (no parse tree, just the flat token list)
+// Pass 1 builds the symbol table, pass 2 does scope + type checks
+// Writes symbols / errors / report files
+
 #include <iostream>
 #include <fstream>
 #include <string>
 #include <vector>
 using namespace std;
 
+// one row of the symbol table
+// scope = "global", a function name, or a struct name (for fields)
 struct SymbolEntry {
     string name;
     string dataType;
@@ -12,20 +19,24 @@ struct SymbolEntry {
     bool isStruct;
     bool isArray;
     int arraySize;
+    // param types in order (functions only)
     vector<string> parameterTypes;
 };
 
+// one token from tokens.txt
 struct Tok {
     int line;
     string type;
     string lex;
 };
 
+// globals
 vector<SymbolEntry> symbolTable;
 vector<Tok> toks;
 vector<string> errors;
 int pos = 0;
 
+// symbol entry makers
 SymbolEntry makeEmptyEntry() {
     SymbolEntry e;
     e.name = "";
@@ -56,6 +67,7 @@ SymbolEntry makeArrayEntry(string name, string dataType, string scope, int size)
     return e;
 }
 
+// dataType is the return type, params added later
 SymbolEntry makeFuncEntry(string name, string dataType, string scope) {
     SymbolEntry e = makeEmptyEntry();
     e.name = name;
@@ -65,6 +77,7 @@ SymbolEntry makeFuncEntry(string name, string dataType, string scope) {
     return e;
 }
 
+// dhancha = struct. type name is also its datatype
 SymbolEntry makeStructEntry(string name, string scope) {
     SymbolEntry e = makeEmptyEntry();
     e.name = name;
@@ -90,10 +103,12 @@ int errorCount() {
     return (int)errors.size();
 }
 
+// error helpers
 void addError(string msg) {
     errors.push_back(msg);
 }
 
+// adds "line N: msg"
 void addErrorLine(int line, string msg) {
     string s = "line ";
     s = s + to_string(line);
@@ -109,12 +124,14 @@ void printErrors() {
     }
 }
 
+// symbol table helpers
 bool sameNameAndScope(const SymbolEntry& a, string name, string scope) {
     if (a.name != name) return false;
     if (a.scope != scope) return false;
     return true;
 }
 
+// returns index or -1
 int findSymbolIndex(string name, string scope) {
     for (int i = 0; i < (int)symbolTable.size(); i++) {
         if (sameNameAndScope(symbolTable[i], name, scope)) return i;
@@ -127,11 +144,13 @@ bool symbolExists(string name, string scope) {
     return true;
 }
 
+// empty entry if index is bad
 SymbolEntry getSymbolAt(int index) {
     if (index < 0 || index >= (int)symbolTable.size()) return makeEmptyEntry();
     return symbolTable[index];
 }
 
+// look in current scope first, then global
 int findVisibleIndex(string name, string scope) {
     int idx = findSymbolIndex(name, scope);
     if (idx != -1) return idx;
@@ -151,6 +170,7 @@ SymbolEntry getVisibleSymbol(string name, string scope) {
     return getSymbolAt(idx);
 }
 
+// reports redeclaration and skips the insert
 void addSymbol(SymbolEntry e) {
     if (symbolExists(e.name, e.scope)) {
         string msg = "redeclared '";
@@ -163,6 +183,7 @@ void addSymbol(SymbolEntry e) {
     symbolTable.push_back(e);
 }
 
+// printing
 string boolToYesNo(bool v) {
     if (v) return "yes";
     return "no";
@@ -199,6 +220,8 @@ void addParamType(SymbolEntry& e, string t) {
     e.parameterTypes.push_back(t);
 }
 
+// token file reading
+// also strips \r because of windows line endings
 string trimSpaces(string s) {
     while (s.size() > 0 && (s[0] == ' ' || s[0] == '\t')) s.erase(0, 1);
     while (s.size() > 0 && (s[s.size() - 1] == ' ' || s[s.size() - 1] == '\t' || s[s.size() - 1] == '\r')) {
@@ -207,6 +230,8 @@ string trimSpaces(string s) {
     return s;
 }
 
+// line looks like <line, type, lexeme>
+// only split on first 2 commas since the lexeme can have commas too
 bool parseTokenLine(const string& line, Tok& out) {
     if (line.size() < 5) return false;
     if (line[0] != '<') return false;
@@ -236,6 +261,7 @@ bool parseTokenLine(const string& line, Tok& out) {
     return true;
 }
 
+// bad lines are skipped, empty vector if file wont open
 vector<Tok> readTokensFile(const string& path) {
     vector<Tok> result;
     ifstream fin(path.c_str());
@@ -253,10 +279,12 @@ vector<Tok> readTokensFile(const string& path) {
     return result;
 }
 
+// token cursor helpers
 bool atEnd() {
     return pos >= (int)toks.size();
 }
 
+// returns fake EOF token when out of range so we dont crash
 Tok cur() {
     if (atEnd()) {
         Tok t;
@@ -285,6 +313,8 @@ Tok eat() {
     return t;
 }
 
+// type checks
+// khali = void
 bool isTypeTok(const string& t) {
     if (t == "KEYWORD_INT") return true;
     if (t == "KEYWORD_FLOAT") return true;
@@ -293,6 +323,7 @@ bool isTypeTok(const string& t) {
     return false;
 }
 
+// int and float can mix
 bool isNumType(const string& t) {
     if (t == "int") return true;
     if (t == "float") return true;
@@ -300,12 +331,14 @@ bool isNumType(const string& t) {
     return false;
 }
 
+// struct names live in global scope
 bool isStructTypeName(string typeName) {
     int idx = findSymbolIndex(typeName, "global");
     if (idx == -1) return false;
     return getSymbolAt(idx).isStruct;
 }
 
+// struct fields use the struct name as their scope
 int findFieldIndex(string structType, string fieldName) {
     return findSymbolIndex(fieldName, structType);
 }
@@ -319,6 +352,7 @@ SymbolEntry getFieldEntry(string structType, string fieldName) {
     return getSymbolAt(idx);
 }
 
+// p.x check, returns field type or "" on error
 string checkMemberAccess(string structType, string fieldName, int line) {
     if (!isStructTypeName(structType)) {
         addErrorLine(line, "'" + structType + "' is not a dhancha type");
@@ -332,6 +366,7 @@ string checkMemberAccess(string structType, string fieldName, int line) {
     return f.dataType;
 }
 
+// "" = unknown type from an earlier error, accept it so we dont spam errors
 bool typesCompatible(string a, string b) {
     if (a == "") return true;
     if (b == "") return true;
@@ -348,6 +383,8 @@ int stringToInt(const string& s) {
     return n;
 }
 
+// pass 1 helpers
+// called after the ( of a function, params become locals of that function
 void collectParamsInto(SymbolEntry& fn) {
     while (!atEnd() && cur().type != "PUNCT_RPAREN") {
         if (isTypeTok(cur().type)) {
@@ -365,6 +402,7 @@ void collectParamsInto(SymbolEntry& fn) {
     }
 }
 
+// called after the { of a dhancha, fields get the struct name as scope
 void collectStructFields(string structName) {
     while (!atEnd() && cur().type != "PUNCT_KHATAM") {
         if (isTypeTok(cur().type)) {
@@ -373,6 +411,7 @@ void collectStructFields(string structName) {
             if (cur().type != "IDENTIFIER") continue;
             string fname = cur().lex;
             eat();
+            // array field
             if (cur().type == "PUNCT_LBRACK") {
                 eat();
                 int sz = 0;
@@ -393,6 +432,9 @@ void collectStructFields(string structName) {
     }
 }
 
+// first pass: build the symbol table
+// scope switches to the function name inside a function body,
+// blockDepth tracks nested braces so we know when the function ends
 void fillSymbolTableFromTokens() {
     clearSymbolTable();
     pos = 0;
@@ -400,12 +442,14 @@ void fillSymbolTableFromTokens() {
     int blockDepth = 0;
 
     while (!atEnd()) {
+        // dhancha: struct definition or struct variable
         if (cur().type == "KEYWORD_DHANCHA") {
             eat();
             if (cur().type != "IDENTIFIER") continue;
             string firstId = cur().lex;
             eat();
 
+            // definition: dhancha name { fields }
             if (cur().type == "PUNCT_SHRO") {
                 addSymbol(makeStructEntry(firstId, "global"));
                 eat();
@@ -415,6 +459,7 @@ void fillSymbolTableFromTokens() {
                 continue;
             }
 
+            // variable: dhancha Type var
             if (cur().type == "IDENTIFIER") {
                 string varName = cur().lex;
                 eat();
@@ -440,6 +485,7 @@ void fillSymbolTableFromTokens() {
             continue;
         }
 
+        // builtin type: function, array or normal var
         if (isTypeTok(cur().type)) {
             string dtype = cur().lex;
             eat();
@@ -447,6 +493,7 @@ void fillSymbolTableFromTokens() {
             string name = cur().lex;
             eat();
 
+            // function (always stored in global)
             if (cur().type == "PUNCT_LPAREN") {
                 SymbolEntry fn = makeFuncEntry(name, dtype, "global");
                 eat();
@@ -461,6 +508,7 @@ void fillSymbolTableFromTokens() {
                 continue;
             }
 
+            // array
             if (cur().type == "PUNCT_LBRACK") {
                 eat();
                 int sz = 0;
@@ -474,6 +522,7 @@ void fillSymbolTableFromTokens() {
                 continue;
             }
 
+            // normal var
             if (cur().type == "PUNCT_SEMI") {
                 eat();
                 addSymbol(makeVarEntry(name, dtype, scope));
@@ -482,12 +531,14 @@ void fillSymbolTableFromTokens() {
             continue;
         }
 
+        // nested block inside a function
         if (cur().type == "PUNCT_SHRO") {
             eat();
             if (scope != "global") blockDepth++;
             continue;
         }
 
+        // depth 0 = function is over, back to global
         if (cur().type == "PUNCT_KHATAM") {
             eat();
             if (scope != "global") {
@@ -504,6 +555,8 @@ void fillSymbolTableFromTokens() {
     }
 }
 
+// pass 2 helpers
+// true if the identifier at i is a name being declared (not a use)
 bool isDeclNamePosition(int i) {
     if (i <= 0) return false;
     string prev = toks[i - 1].type;
@@ -513,10 +566,13 @@ bool isDeclNamePosition(int i) {
     return false;
 }
 
+// type of a literal / identifier (with .field and [idx]) / (expr) starting at i
+// endPos = index of last token used, returns "" if unknown or error already reported
 string typeOfPrimaryAt(int i, string scope, int& endPos) {
     endPos = i;
     if (i >= (int)toks.size()) return "";
 
+    // literals
     if (toks[i].type == "NUM_LITERAL") {
         endPos = i;
         return "int";
@@ -530,6 +586,7 @@ string typeOfPrimaryAt(int i, string scope, int& endPos) {
         return "str";
     }
 
+    // identifier
     if (toks[i].type == "IDENTIFIER") {
         string name = toks[i].lex;
         int line = toks[i].line;
@@ -542,6 +599,7 @@ string typeOfPrimaryAt(int i, string scope, int& endPos) {
         string t = e.dataType;
         endPos = i;
         int j = i + 1;
+        // eat .member and [index] suffixes
         while (j < (int)toks.size()) {
             if (toks[j].type == "PUNCT_DOT") {
                 j++;
@@ -583,6 +641,7 @@ string typeOfPrimaryAt(int i, string scope, int& endPos) {
                     endPos = j;
                     j++;
                 } else break;
+                // leftover empty check, does nothing
                 if (!e.isArray && e.dataType != "int" && e.dataType != "float" && e.dataType != "char") {
                 }
             } else break;
@@ -590,6 +649,7 @@ string typeOfPrimaryAt(int i, string scope, int& endPos) {
         return t;
     }
 
+    // (expr), type is whatever is inside
     if (toks[i].type == "PUNCT_LPAREN") {
         int j = i + 1;
         int depth = 1;
@@ -615,6 +675,8 @@ string typeOfPrimaryAt(int i, string scope, int& endPos) {
     return "";
 }
 
+// type of a whole expression, only checks types (no precedence)
+// compare ops give int, float wins if either side is float
 string typeOfExpressionFrom(int start, string scope, int& endPos) {
     string left = typeOfPrimaryAt(start, scope, endPos);
     int j = endPos + 1;
@@ -642,6 +704,8 @@ string typeOfExpressionFrom(int start, string scope, int& endPos) {
     return left;
 }
 
+// statement checks
+// medalo = assignment (=)
 void checkAssignment(int idPos, string scope) {
     int endPos = idPos;
     string lhs = typeOfPrimaryAt(idPos, scope, endPos);
@@ -655,6 +719,7 @@ void checkAssignment(int idPos, string scope) {
     }
 }
 
+// poocho = input, arg must be a declared var
 void checkPoocho(int poochoPos, string scope) {
     int j = poochoPos + 1;
     if (j >= (int)toks.size() || toks[j].type != "PUNCT_LPAREN") return;
@@ -668,6 +733,7 @@ void checkPoocho(int poochoPos, string scope) {
     }
 }
 
+// dikhao = print, type check each expression arg
 void checkDikhao(int dikhaoPos, string scope) {
     int j = dikhaoPos + 1;
     if (j >= (int)toks.size() || toks[j].type != "PUNCT_LPAREN") return;
@@ -688,6 +754,7 @@ void checkDikhao(int dikhaoPos, string scope) {
     }
 }
 
+// agar / jabtak (if / while) condition, string not allowed
 void checkCondition(int afterParenPos, string scope) {
     int endPos = afterParenPos;
     string t = typeOfExpressionFrom(afterParenPos, scope, endPos);
@@ -696,12 +763,15 @@ void checkCondition(int afterParenPos, string scope) {
     }
 }
 
+// second pass: scope + type checks
+// tracks function scope the same way as pass 1
 void runScopeAndTypeChecks() {
     string scope = "global";
     int blockDepth = 0;
     int i = 0;
 
     while (i < (int)toks.size()) {
+        // function header, switch scope
         if (isTypeTok(toks[i].type) && i + 2 < (int)toks.size() &&
             toks[i + 1].type == "IDENTIFIER" && toks[i + 2].type == "PUNCT_LPAREN") {
             scope = toks[i + 1].lex;
@@ -728,9 +798,11 @@ void runScopeAndTypeChecks() {
             continue;
         }
 
+        // identifier use (not a declaration)
         if (toks[i].type == "IDENTIFIER" && !isDeclNamePosition(i)) {
             int j = i + 1;
             bool willAssign = false;
+            // skip .x and [..] to see if medalo follows
             while (j < (int)toks.size()) {
                 if (toks[j].type == "PUNCT_DOT") {
                     j++;
@@ -752,6 +824,7 @@ void runScopeAndTypeChecks() {
                 continue;
             }
 
+            // plain use, lookup reports undeclared
             int tmpEnd = i;
             typeOfPrimaryAt(i, scope, tmpEnd);
             i = tmpEnd + 1;
@@ -783,6 +856,8 @@ void runScopeAndTypeChecks() {
     }
 }
 
+// output files
+// one symbol per line: name | type | scope | kind
 void writeSymbolsFile(const string& path) {
     ofstream fout(path.c_str());
     if (!fout.is_open()) {
@@ -847,6 +922,7 @@ int main() {
         return 1;
     }
 
+    // pass 1 = symbols, pass 2 = checks
     fillSymbolTableFromTokens();
     runScopeAndTypeChecks();
 

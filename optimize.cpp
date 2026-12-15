@@ -1,9 +1,14 @@
+// optimize.cpp - optimizer stage of citu
+// pipeline: lexer -> parser -> semantic -> codegen -> optimize -> exe gen
+// reads quads from ir.txt, runs a few passes, writes ir_opt.txt
+
 #include <iostream>
 #include <fstream>
 #include <string>
 #include <vector>
 using namespace std;
 
+// one quad: op arg1 arg2 result ('_' = unused)
 struct Quad {
     string op;
     string arg1;
@@ -11,6 +16,7 @@ struct Quad {
     string result;
 };
 
+// whole program lives here
 vector<Quad> quads;
 
 Quad makeQuad(string op, string arg1, string arg2, string result) {
@@ -34,6 +40,7 @@ void addQuad(Quad q) {
     quads.push_back(q);
 }
 
+// trim spaces/tabs (and \r for windows files)
 string trimSpaces(string s) {
     while (s.size() > 0 && (s[0] == ' ' || s[0] == '\t')) s.erase(0, 1);
     while (s.size() > 0 && (s[s.size() - 1] == ' ' || s[s.size() - 1] == '\t' || s[s.size() - 1] == '\r')) {
@@ -42,6 +49,7 @@ string trimSpaces(string s) {
     return s;
 }
 
+// quad -> text, same format codegen writes
 string quadToLine(const Quad& q) {
     string s = "(";
     s = s + q.op;
@@ -55,6 +63,7 @@ string quadToLine(const Quad& q) {
     return s;
 }
 
+// parse one "(op, a, b, res)" line, false if its not a quad
 bool parseQuadLine(const string& line, Quad& out) {
     if (line.size() < 5) return false;
     if (line[0] != '(') return false;
@@ -81,6 +90,7 @@ bool parseQuadLine(const string& line, Quad& out) {
     return true;
 }
 
+// read ir file, skips bad lines
 vector<Quad> readIrFile(const string& path) {
     vector<Quad> result;
     ifstream fin(path.c_str());
@@ -110,6 +120,7 @@ void writeIrFile(const string& path, const vector<Quad>& list) {
     fout.close();
 }
 
+// debug print
 void printAllQuads(const vector<Quad>& list) {
     cout << "=== quads (" << list.size() << ") ===" << endl;
     for (int i = 0; i < (int)list.size(); i++) {
@@ -133,6 +144,7 @@ bool isDigitChar(char c) {
     return c >= '0' && c <= '9';
 }
 
+// number check (optional sign, one dot)
 bool isNumberString(const string& s) {
     if (s.size() == 0) return false;
     int i = 0;
@@ -152,6 +164,7 @@ bool isNumberString(const string& s) {
     return sawDigit;
 }
 
+// ints only, folding uses int math
 bool isIntString(const string& s) {
     if (!isNumberString(s)) return false;
     for (int i = 0; i < (int)s.size(); i++) {
@@ -180,6 +193,7 @@ string intToStringVal(int n) {
     return to_string(n);
 }
 
+// ops we can fold
 bool isFoldOp(const string& op) {
     if (op == "+") return true;
     if (op == "-") return true;
@@ -194,6 +208,8 @@ bool isFoldOp(const string& op) {
     return false;
 }
 
+// compute a op b, comparisons give 1/0
+// returns false on divide by 0 so we leave it for runtime
 bool evalFoldInt(const string& op, int a, int b, int& outVal) {
     if (op == "+") { outVal = a + b; return true; }
     if (op == "-") { outVal = a - b; return true; }
@@ -216,6 +232,7 @@ Quad foldQuadToAssign(const Quad& q, int value) {
     return makeQuad("=", intToStringVal(value), "_", q.result);
 }
 
+// fold one quad if both args are int constants
 bool tryFoldOneQuad(const Quad& q, Quad& outQ) {
     if (!isFoldOp(q.op)) return false;
     if (!isIntString(q.arg1)) return false;
@@ -228,6 +245,8 @@ bool tryFoldOneQuad(const Quad& q, Quad& outQ) {
     return true;
 }
 
+// pass 1: constant folding
+// t1 = 2 + 3  ->  t1 = 5
 void applyConstantFolding() {
     vector<Quad> out;
     int folded = 0;
@@ -244,6 +263,7 @@ void applyConstantFolding() {
     cout << "constant folding changed " << folded << " quads" << endl;
 }
 
+// temps look like t1, t2...
 bool isTempName(const string& s) {
     if (s.size() < 2) return false;
     if (s[0] != 't') return false;
@@ -253,6 +273,7 @@ bool isTempName(const string& s) {
     return true;
 }
 
+// pass 2 helper: identity rules (x+0, x*1, x*0, x/1, x=x)
 bool tryAlgebraicOneQuad(const Quad& q, Quad& outQ) {
     if (q.op == "+") {
         if (q.arg2 == "0") {
@@ -290,6 +311,7 @@ bool tryAlgebraicOneQuad(const Quad& q, Quad& outQ) {
             return true;
         }
     }
+    // x = x does nothing
     if (q.op == "=") {
         if (q.arg1 == q.result) {
             outQ = makeQuad("nop", "_", "_", "_");
@@ -299,6 +321,7 @@ bool tryAlgebraicOneQuad(const Quad& q, Quad& outQ) {
     return false;
 }
 
+// pass 2: algebraic simplify
 void applyAlgebraicSimplify() {
     vector<Quad> out;
     int changed = 0;
@@ -319,17 +342,21 @@ void applyAlgebraicSimplify() {
     cout << "algebraic simplify changed " << changed << " quads" << endl;
 }
 
+// not used anywhere
 string replaceIfCopy(string name, const string& from, const string& to) {
     if (name == from) return to;
     return name;
 }
 
+// pass 3: copy peephole
+// t1 = x ; y = t1  ->  y = x
 void applyCopyPeephole() {
     vector<Quad> out;
     int changed = 0;
     for (int i = 0; i < (int)quads.size(); i++) {
         Quad q = quads[i];
 
+        // look ahead
         if (q.op == "=" && isTempName(q.arg1) && i + 1 < (int)quads.size()) {
             Quad next = quads[i + 1];
             if (next.op == "=" && next.arg1 == q.result && next.arg2 == "_") {
@@ -341,6 +368,7 @@ void applyCopyPeephole() {
             }
         }
 
+        // look back, replace temp with its source
         if (i > 0 && out.size() > 0) {
             Quad prev = out[out.size() - 1];
             if (prev.op == "=" && prev.arg2 == "_" && isTempName(prev.result)) {
@@ -385,6 +413,7 @@ void markUsedName(vector<string>& used, const string& name) {
     if (!nameInList(used, name)) used.push_back(name);
 }
 
+// these must never be deleted
 bool quadHasSideEffect(const Quad& q) {
     if (q.op == "print") return true;
     if (q.op == "input") return true;
@@ -396,6 +425,7 @@ bool quadHasSideEffect(const Quad& q) {
     return false;
 }
 
+// true if quad just defines a temp (dce candidate)
 bool quadDefinesTemp(const Quad& q, string& tempName) {
     if (quadHasSideEffect(q)) return false;
     if (q.op == "nop") return false;
@@ -406,6 +436,8 @@ bool quadDefinesTemp(const Quad& q, string& tempName) {
     return false;
 }
 
+// collect every name that gets read
+// real variables are always kept alive
 void collectUsedNames(vector<string>& used) {
     used.clear();
     for (int i = 0; i < (int)quads.size(); i++) {
@@ -438,6 +470,8 @@ void removeNopQuads() {
     quads = out;
 }
 
+// pass 4: drop unused temps
+// loops because removing one quad can kill another temp
 void applyDeadTempRemoval() {
     int totalRemoved = 0;
     bool changed = true;
@@ -468,6 +502,7 @@ void applyDeadTempRemoval() {
     cout << "dead temp removal dropped " << totalRemoved << " quads" << endl;
 }
 
+// run all passes
 void runOptimizerHooks() {
     applyConstantFolding();
     applyAlgebraicSimplify();
@@ -479,6 +514,7 @@ void printPhaseBanner() {
     cout << "Citu Optimizer 1 - commit 6" << endl;
 }
 
+// 0 if ir is empty (codegen probably not run)
 int loadIrOrFail(const string& inputFile) {
     cout << "reading: " << inputFile << endl;
     loadQuadsFromIr(inputFile);
@@ -501,6 +537,8 @@ void printQuadCountSummary(int beforeCount, int afterCount) {
     cout << "quads removed: " << dropped << endl;
 }
 
+// ir.txt -> optimize -> ir_opt.txt
+// returns 1 if no input so citu menu knows it failed
 int main() {
     string inputFile = "ir.txt";
     string outputFile = "ir_opt.txt";

@@ -1,24 +1,33 @@
+// parser.cpp - phase 2 of the citu compiler (syntax analysis)
+// reads tokens.txt from the lexer, checks the grammar and builds an AST -> tree.json
+// recursive descent, one function per grammar rule
+// pipeline: source -> lexer -> tokens.txt -> parser -> tree.json
+
 #include <iostream>
 #include <fstream>
 #include <string>
 #include <vector>
 using namespace std;
 
+// one token from tokens.txt
 struct Tok {
     int line;
     string type;
     string lex;
 };
 
+// ast node: value is extra info (name, operator), kids are children
 struct Node {
     string type;
     string value;
     vector<Node> kids;
 };
 
+// token list + current position
 vector<Tok> toks;
 int pos = 0;
 
+// int float char khali, used to spot declarations
 bool isTypeName(const string& t) {
     if (t == "KEYWORD_INT") return true;
     if (t == "KEYWORD_FLOAT") return true;
@@ -27,6 +36,7 @@ bool isTypeName(const string& t) {
     return false;
 }
 
+// arithmetic + comparison ops
 bool isBinOp(const string& t) {
     if (t == "OP_PLUS") return true;
     if (t == "OP_MINUS") return true;
@@ -41,12 +51,16 @@ bool isBinOp(const string& t) {
     return false;
 }
 
+// trim spaces/tabs from both ends
 string trimSpaces(string s) {
     while (s.size() > 0 && (s[0] == ' ' || s[0] == '\t')) s.erase(0, 1);
     while (s.size() > 0 && (s[s.size() - 1] == ' ' || s[s.size() - 1] == '\t')) s.erase(s.size() - 1, 1);
     return s;
 }
 
+// parses one "<line, TYPE, lexeme>" line
+// only split at the first 2 commas since the lexeme can be a comma itself
+// returns false if the line is bad
 bool parseTokenLine(const string& line, Tok& out) {
     if (line.size() < 5) return false;
     if (line[0] != '<') return false;
@@ -70,6 +84,7 @@ bool parseTokenLine(const string& line, Tok& out) {
     string b = trimSpaces(inside.substr(c1 + 1, c2 - c1 - 1));
     string c = trimSpaces(inside.substr(c2 + 1));
 
+    // string -> int by hand
     out.line = 0;
     for (int i = 0; i < (int)a.size(); i++) {
         if (a[i] >= '0' && a[i] <= '9') out.line = out.line * 10 + (a[i] - '0');
@@ -79,6 +94,7 @@ bool parseTokenLine(const string& line, Tok& out) {
     return true;
 }
 
+// load tokens.txt, bad/empty lines get skipped
 vector<Tok> readTokensFile(const string& path) {
     vector<Tok> result;
     ifstream fin(path.c_str());
@@ -100,6 +116,7 @@ bool atEnd() {
     return pos >= (int)toks.size();
 }
 
+// current token, fake EOF token if we ran out
 Tok cur() {
     if (atEnd()) {
         Tok t;
@@ -111,6 +128,7 @@ Tok cur() {
     return toks[pos];
 }
 
+// peek n tokens ahead (look(0) == cur())
 Tok look(int n) {
     if (pos + n >= (int)toks.size()) {
         Tok t;
@@ -130,18 +148,22 @@ bool checkLex(const string& lex) {
     return cur().lex == lex;
 }
 
+// consume current token
 Tok eat() {
     Tok t = cur();
     if (!atEnd()) pos++;
     return t;
 }
 
+// consume only if type matches (optional parts)
 bool matchType(const string& typeName) {
     if (!check(typeName)) return false;
     eat();
     return true;
 }
 
+// like matchType but required, prints error if missing
+// no real error recovery, it just reports and keeps going
 Tok need(const string& typeName, const string& msg) {
     if (!check(typeName)) {
         cout << "parse error: " << msg << " got " << cur().type << " '" << cur().lex << "' line " << cur().line << endl;
@@ -172,6 +194,7 @@ void addKid(Node& parent, const Node& kid) {
     parent.kids.push_back(kid);
 }
 
+// escape \ " and newline for json
 string escapeJson(const string& s) {
     string out = "";
     for (int i = 0; i < (int)s.size(); i++) {
@@ -190,6 +213,8 @@ string spaces(int n) {
     return s;
 }
 
+// node -> json text, recursive
+// value only printed if not empty, children only if there are any
 string nodeToJson(const Node& n, int indent) {
     string s = "";
     s = s + spaces(indent) + "{\n";
@@ -214,6 +239,7 @@ string nodeToJson(const Node& n, int indent) {
     return s;
 }
 
+// dump tree to tree.json
 void writeTreeFile(const string& path, const Node& root) {
     ofstream fout(path.c_str());
     if (!fout.is_open()) {
@@ -224,15 +250,18 @@ void writeTreeFile(const string& path, const Node& root) {
     fout.close();
 }
 
+// forward decls, these call each other in a circle
 Node parseExpression();
 Node parseStatement();
 Node parseStatementList();
 
+// caller already checked its a type token
 Node parseTypeNode() {
     Tok t = eat();
     return makeNodeVal("TYPE_NODE", t.lex);
 }
 
+// handles .field and [index] after an identifier, can chain (a.b[2])
 Node parseLValueTail(Node base) {
     while (true) {
         if (matchType("PUNCT_DOT")) {
@@ -255,6 +284,8 @@ Node parseLValueTail(Node base) {
     return base;
 }
 
+// identifier (with tail), number, float or (expr)
+// on error nothing is eaten
 Node parseFactor() {
     if (check("IDENTIFIER")) {
         Tok id = eat();
@@ -278,6 +309,8 @@ Node parseFactor() {
     return makeNode("EXPRESSION_NODE");
 }
 
+// factor (op factor)*, left associative
+// NOTE: no operator precedence, all ops same level (known limitation)
 Node parseExpression() {
     Node left = parseFactor();
     while (isBinOp(cur().type)) {
@@ -291,6 +324,7 @@ Node parseExpression() {
     return left;
 }
 
+// dikhao arg: string or expression
 Node parseArg() {
     if (check("STR_LITERAL")) {
         Tok s = eat();
@@ -299,6 +333,7 @@ Node parseArg() {
     return parseExpression();
 }
 
+// int x;  or  int a[5];
 Node parseVarDecl() {
     Node typ = parseTypeNode();
     Tok name = need("IDENTIFIER", "expected var name");
@@ -317,6 +352,7 @@ Node parseVarDecl() {
     return var;
 }
 
+// dhancha point p;  (optional [size] for arrays of structs)
 Node parseStructVarDecl() {
     need("KEYWORD_DHANCHA", "expected dhancha");
     Tok tname = need("IDENTIFIER", "expected struct type");
@@ -332,6 +368,7 @@ Node parseStructVarDecl() {
     return n;
 }
 
+// x medalo expr;   kids = lhs, rhs
 Node parseAssignment() {
     Tok id = need("IDENTIFIER", "expected id");
     Node lhs = makeNodeVal("IDENTIFIER_NODE", id.lex);
@@ -345,6 +382,7 @@ Node parseAssignment() {
     return asg;
 }
 
+// agar (cond) shro ... khatam [warna shro ... khatam]
 Node parseIf() {
     need("KEYWORD_AGAR", "expected agar");
     need("PUNCT_LPAREN", "expected (");
@@ -356,6 +394,7 @@ Node parseIf() {
     Node n = makeNode("IF_NODE");
     addKid(n, cond);
     addKid(n, body);
+    // optional else
     if (matchType("KEYWORD_WARNA")) {
         need("PUNCT_SHRO", "expected shro");
         Node ebody = parseStatementList();
@@ -367,6 +406,7 @@ Node parseIf() {
     return n;
 }
 
+// jabtak (cond) shro ... khatam
 Node parseWhile() {
     need("KEYWORD_JABTAK", "expected jabtak");
     need("PUNCT_LPAREN", "expected (");
@@ -381,6 +421,8 @@ Node parseWhile() {
     return n;
 }
 
+// dohrao (i medalo e; cond; i medalo e) shro ... khatam
+// kids: init, cond, step, body
 Node parseFor() {
     need("KEYWORD_DOHRAO", "expected dohrao");
     need("PUNCT_LPAREN", "expected (");
@@ -398,6 +440,7 @@ Node parseFor() {
     Node body = parseStatementList();
     need("PUNCT_KHATAM", "expected khatam");
 
+    // init and step are rebuilt as assignment nodes
     Node init = makeNodeVal("ASSIGNMENT_NODE", "medalo");
     addKid(init, makeNodeVal("IDENTIFIER_NODE", id1.lex));
     addKid(init, e1);
@@ -414,6 +457,8 @@ Node parseFor() {
     return n;
 }
 
+// soorat N: ... / baqi: ...  all inside one block node
+// default (baqi) should be last so we stop after it
 Node parseSwitchCases() {
     Node box = makeNode("BLOCK_NODE");
     while (check("KEYWORD_SOORAT") || check("KEYWORD_BAQI")) {
@@ -435,6 +480,7 @@ Node parseSwitchCases() {
     return box;
 }
 
+// chuno (target) shro cases khatam
 Node parseSwitch() {
     need("KEYWORD_CHUNO", "expected chuno");
     need("PUNCT_LPAREN", "expected (");
@@ -451,6 +497,7 @@ Node parseSwitch() {
     return n;
 }
 
+// dikhao(arg, arg, ...);
 Node parsePrint() {
     need("KEYWORD_DIKHAO", "expected dikhao");
     need("PUNCT_LPAREN", "expected (");
@@ -464,6 +511,7 @@ Node parsePrint() {
     return n;
 }
 
+// poocho(target);
 Node parseInput() {
     need("KEYWORD_POOCHO", "expected poocho");
     need("PUNCT_LPAREN", "expected (");
@@ -477,6 +525,7 @@ Node parseInput() {
     return n;
 }
 
+// picks the rule based on the current token
 Node parseStatement() {
     if (isTypeName(cur().type)) return parseVarDecl();
     if (check("KEYWORD_DHANCHA")) return parseStructVarDecl();
@@ -487,6 +536,7 @@ Node parseStatement() {
     if (check("KEYWORD_DIKHAO")) return parsePrint();
     if (check("KEYWORD_POOCHO")) return parseInput();
 
+    // return
     if (matchType("KEYWORD_WAPIS")) {
         Node e = parseExpression();
         need("PUNCT_SEMI", "expected ;");
@@ -494,21 +544,25 @@ Node parseStatement() {
         addKid(n, e);
         return n;
     }
+    // break
     if (matchType("KEYWORD_NIKAL")) {
         need("PUNCT_SEMI", "expected ;");
         return makeNode("BREAK_NODE");
     }
+    // continue
     if (matchType("KEYWORD_JARI")) {
         need("PUNCT_SEMI", "expected ;");
         return makeNode("CONTINUE_NODE");
     }
     if (check("IDENTIFIER")) return parseAssignment();
 
+    // junk token, eat one so we dont loop forever
     cout << "parse error: weird statement " << cur().type << " line " << cur().line << endl;
     eat();
     return makeNode("BLOCK_NODE");
 }
 
+// statements until khatam / soorat / baqi
 Node parseStatementList() {
     Node block = makeNode("BLOCK_NODE");
     while (!atEnd() && !check("PUNCT_KHATAM") && !check("KEYWORD_SOORAT") && !check("KEYWORD_BAQI")) {
@@ -517,6 +571,7 @@ Node parseStatementList() {
     return block;
 }
 
+// int a, float b  (empty if next is ")")
 Node parseParamList() {
     Node list = makeNode("PARAM_LIST_NODE");
     if (check("PUNCT_RPAREN")) return list;
@@ -531,6 +586,7 @@ Node parseParamList() {
     return list;
 }
 
+// dhancha name shro fields khatam;
 Node parseStructDecl() {
     need("KEYWORD_DHANCHA", "expected dhancha");
     Tok name = need("IDENTIFIER", "expected struct name");
@@ -540,6 +596,7 @@ Node parseStructDecl() {
         Node typ = parseTypeNode();
         Tok fname = need("IDENTIFIER", "expected field");
         if (matchType("PUNCT_LBRACK")) {
+            // array field
             Tok sz = need("NUM_LITERAL", "expected size");
             need("PUNCT_RBRACK", "expected ]");
             need("PUNCT_SEMI", "expected ;");
@@ -548,6 +605,7 @@ Node parseStructDecl() {
             addKid(f, makeNodeVal("NUM_LITERAL_NODE", sz.lex));
             addKid(n, f);
         } else {
+            // normal field
             need("PUNCT_SEMI", "expected ;");
             Node f = makeNodeVal("VAR_DECL_NODE", fname.lex);
             addKid(f, typ);
@@ -559,7 +617,9 @@ Node parseStructDecl() {
     return n;
 }
 
+// top level: struct def, struct var, function, global array or global var
 Node parseDeclaration() {
+    // look(2) is shro -> struct definition, else struct variable
     if (check("KEYWORD_DHANCHA")) {
         if (look(2).type == "PUNCT_SHRO") return parseStructDecl();
         return parseStructVarDecl();
@@ -568,6 +628,7 @@ Node parseDeclaration() {
     Node typ = parseTypeNode();
     Tok name = need("IDENTIFIER", "expected name");
 
+    // function
     if (matchType("PUNCT_LPAREN")) {
         Node fn = makeNodeVal("FUNC_DECL_NODE", name.lex);
         addKid(fn, typ);
@@ -580,6 +641,7 @@ Node parseDeclaration() {
         return fn;
     }
 
+    // global array
     if (matchType("PUNCT_LBRACK")) {
         Tok sz = need("NUM_LITERAL", "expected size");
         need("PUNCT_RBRACK", "expected ]");
@@ -590,12 +652,14 @@ Node parseDeclaration() {
         return arr;
     }
 
+    // plain global var
     need("PUNCT_SEMI", "expected ;");
     Node var = makeNodeVal("VAR_DECL_NODE", name.lex);
     addKid(var, typ);
     return var;
 }
 
+// start symbol: declarations until tokens run out, all under PROGRAM_NODE
 Node parseProgram() {
     Node prog = makeNode("PROGRAM_NODE");
     while (!atEnd()) {
@@ -604,6 +668,7 @@ Node parseProgram() {
     return prog;
 }
 
+// reads tokens.txt, parses, writes tree.json (returns 1 if no tokens)
 int main() {
     string inputFile = "tokens.txt";
     string outputFile = "tree.json";

@@ -1,9 +1,14 @@
+// citu.cpp - menu driver for the citu compiler
+// doesnt compile anything itself, just builds and runs the stage exes in order
+// lexer -> parser -> semantic -> codegen -> optimize -> exe_gen
+
 #include <iostream>
 #include <fstream>
 #include <string>
 #include <cstdlib>
 using namespace std;
 
+// find g++ (winlibs path first, else from PATH)
 string gppPath() {
     string full = "C:\\Users\\Asus\\AppData\\Local\\Microsoft\\WinGet\\Packages\\BrechtSanders.WinLibs.POSIX.UCRT_Microsoft.Winget.Source_8wekyb3d8bbwe\\mingw64\\bin\\g++.exe";
     ifstream check(full.c_str());
@@ -26,6 +31,7 @@ int fileExists(const string& path) {
     return 1;
 }
 
+// run one stage exe, stops pipeline if it fails
 int runTool(const string& exeName) {
     if (!fileExists(exeName)) {
         cout << "missing " << exeName << " (build tools first)" << endl;
@@ -52,6 +58,7 @@ int buildOneTool(const string& cppName, const string& exeName) {
     return 1;
 }
 
+// build all 6 tools, stop at first failure
 int buildAllTools() {
     if (!buildOneTool("lexer.cpp", "lexer.exe")) return 0;
     if (!buildOneTool("parser.cpp", "parser.exe")) return 0;
@@ -63,6 +70,7 @@ int buildAllTools() {
     return 1;
 }
 
+// build tools only if some exe is missing
 int ensureTools() {
     if (fileExists("lexer.exe") && fileExists("parser.exe") && fileExists("semantic.exe")
         && fileExists("codegen.exe") && fileExists("optimize.exe") && fileExists("exe_gen.exe")) {
@@ -72,6 +80,7 @@ int ensureTools() {
     return buildAllTools();
 }
 
+// copy user file to sample_input.citu (lexer reads that name)
 int copyFileToSample(const string& src) {
     ifstream fin(src.c_str());
     if (!fin.is_open()) {
@@ -93,6 +102,7 @@ int copyFileToSample(const string& src) {
     return 1;
 }
 
+// lexer -> parser -> semantic -> codegen -> optimize -> exe_gen
 int runFullPipeline() {
     if (!ensureTools()) return 0;
     if (!runTool("lexer.exe")) return 0;
@@ -158,6 +168,7 @@ void runProgram() {
     cout << "----------------------------------------" << endl;
 }
 
+// menu loop
 int main() {
     string choice;
     string path;

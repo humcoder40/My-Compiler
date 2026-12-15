@@ -1,9 +1,15 @@
+// Intermediate code generator for citu (last stage after lexer + semantic)
+// Reads tokens.txt and makes three address code as quads: (op, arg1, arg2, result)
+// Unused slots are "_". Output goes to ir.txt and the console
+// No parse tree, it's just recursive descent straight on the tokens
+
 #include <iostream>
 #include <fstream>
 #include <string>
 #include <vector>
 using namespace std;
 
+// one 3-address instruction, e.g. (+, a, b, t1)
 struct Quad {
     string op;
     string arg1;
@@ -17,12 +23,16 @@ struct Tok {
     string lex;
 };
 
+// left side of an assignment
+// base can have dots (a.b), index is the temp/value of [idx]
 struct LVal {
     string base;
     string index;
     bool isArr;
 };
 
+// globals
+// break/cont stacks hold jump labels of the loops we're inside
 vector<Quad> quads;
 vector<Tok> toks;
 vector<string> breakStack;
@@ -31,6 +41,7 @@ int tempCount = 0;
 int labelCount = 0;
 int pos = 0;
 
+// quad helpers
 Quad makeQuad(string op, string arg1, string arg2, string result) {
     Quad q;
     q.op = op;
@@ -52,6 +63,7 @@ int quadCount() {
     return (int)quads.size();
 }
 
+// everything else goes through this
 void emitQuad(string op, string arg1, string arg2, string result) {
     quads.push_back(makeQuad(op, arg1, arg2, result));
 }
@@ -68,6 +80,7 @@ void emitLabel(string lab) {
     emitQuad("Label", lab, "_", "_");
 }
 
+// jump to lab when cond is false (used by if/while)
 void emitIfFalse(string cond, string lab) {
     emitQuad("ifFalse", cond, "_", lab);
 }
@@ -76,6 +89,7 @@ void emitGoto(string lab) {
     emitQuad("goto", lab, "_", "_");
 }
 
+// loop label stacks (for nikal / jari)
 void pushLoopLabels(string contLab, string breakLab) {
     contStack.push_back(contLab);
     breakStack.push_back(breakLab);
@@ -86,6 +100,7 @@ void popLoopLabels() {
     if (breakStack.size() > 0) breakStack.pop_back();
 }
 
+// "" if not inside a loop
 string currentBreakLabel() {
     if (breakStack.size() == 0) return "";
     return breakStack[breakStack.size() - 1];
@@ -108,6 +123,7 @@ void emitReturn(string val) {
     emitQuad("return", val, "_", "_");
 }
 
+// does nothing outside a loop
 void emitBreak() {
     string lab = currentBreakLabel();
     if (lab != "") emitGoto(lab);
@@ -118,6 +134,7 @@ void emitContinue() {
     if (lab != "") emitGoto(lab);
 }
 
+// temps (t1, t2..) and labels (L1, L2..)
 string makeTempName() {
     tempCount = tempCount + 1;
     string t = "t";
@@ -140,6 +157,7 @@ string newLabel() {
     return makeLabelName();
 }
 
+// printing / writing ir
 string quadToLine(const Quad& q) {
     string s = "(";
     s = s + q.op;
@@ -177,6 +195,7 @@ void writeIrFile(const string& path) {
     fout.close();
 }
 
+// token reading (same as semantic.cpp)
 string trimSpaces(string s) {
     while (s.size() > 0 && (s[0] == ' ' || s[0] == '\t')) s.erase(0, 1);
     while (s.size() > 0 && (s[s.size() - 1] == ' ' || s[s.size() - 1] == '\t' || s[s.size() - 1] == '\r')) {
@@ -185,6 +204,7 @@ string trimSpaces(string s) {
     return s;
 }
 
+// line looks like <line, type, lexeme>, only split on first 2 commas
 bool parseTokenLine(const string& line, Tok& out) {
     if (line.size() < 5) return false;
     if (line[0] != '<') return false;
@@ -231,10 +251,12 @@ vector<Tok> readTokensFile(const string& path) {
     return result;
 }
 
+// token cursor helpers
 bool atEnd() {
     return pos >= (int)toks.size();
 }
 
+// fake EOF token when out of range
 Tok cur() {
     if (atEnd()) {
         Tok t;
@@ -263,6 +285,7 @@ Tok eat() {
     return t;
 }
 
+// khali = void
 bool isTypeTok(const string& t) {
     if (t == "KEYWORD_INT") return true;
     if (t == "KEYWORD_FLOAT") return true;
@@ -299,9 +322,13 @@ string binOpLex(const string& t) {
     return "?";
 }
 
+// forward decls (they call each other)
 string genExpr();
 string genFactor();
 
+// expressions
+// parses a / a.b / a[expr]. The index expr is generated right away
+// so its temps come out before the load/store
 LVal parseLVal() {
     LVal v;
     v.base = "";
@@ -327,6 +354,7 @@ LVal parseLVal() {
     return v;
 }
 
+// plain var gives its name, array element gets loaded into a temp
 string loadLVal(LVal v) {
     if (v.base == "") return "_";
     if (v.isArr) {
@@ -351,6 +379,7 @@ string genLValueName() {
     return loadLVal(v);
 }
 
+// number, string, var, or (expr). Returns the operand text
 string genFactor() {
     if (cur().type == "NUM_LITERAL" || cur().type == "FLOAT_LITERAL") {
         string v = cur().lex;
@@ -375,6 +404,8 @@ string genFactor() {
     return "_";
 }
 
+// left to right, NO precedence (a + b * c is just (a+b)*c)
+// each operator makes a new temp
 string genExpr() {
     string left = genFactor();
     while (isBinOpTok(cur().type)) {
@@ -388,6 +419,8 @@ string genExpr() {
     return left;
 }
 
+// statements
+// declarations dont make code so just skip them
 void skipDecl() {
     if (isTypeTok(cur().type)) {
         eat();
@@ -395,6 +428,7 @@ void skipDecl() {
         if (cur().type == "PUNCT_LBRACK") {
             while (!atEnd() && cur().type != "PUNCT_SEMI" && cur().type != "PUNCT_SHRO") eat();
         }
+        // function header, skip params
         if (cur().type == "PUNCT_LPAREN") {
             while (!atEnd() && cur().type != "PUNCT_RPAREN") eat();
             if (cur().type == "PUNCT_RPAREN") eat();
@@ -410,6 +444,7 @@ void skipDecl() {
     }
 }
 
+// not used anymore, genStatement does this inline with backtracking
 void genAssignmentFromCurrentId() {
     LVal lhs = parseLVal();
     if (cur().type != "OP_MEDALO") return;
@@ -432,6 +467,7 @@ void emitInput(string dst) {
     emitQuad("input", "_", "_", dst);
 }
 
+// dikhao = print, one print quad per arg
 void genDikhao() {
     eat();
     if (cur().type == "PUNCT_LPAREN") eat();
@@ -453,6 +489,7 @@ void genDikhao() {
     if (cur().type == "PUNCT_SEMI") eat();
 }
 
+// poocho = input
 void genPoocho() {
     eat();
     if (cur().type == "PUNCT_LPAREN") eat();
@@ -467,6 +504,7 @@ void genPoocho() {
 
 void genStatement();
 
+// stops at khatam (}) or soorat / baqi (switch stuff)
 void genBlockUntilKhatam() {
     while (!atEnd() && cur().type != "PUNCT_KHATAM" &&
            cur().type != "KEYWORD_SOORAT" && cur().type != "KEYWORD_BAQI") {
@@ -474,6 +512,8 @@ void genBlockUntilKhatam() {
     }
 }
 
+// agar = if, warna = else
+// cond, ifFalse Lelse, then block, [goto Lend, Lelse, else block, Lend] or just Lelse
 void genAgar() {
     eat();
     if (cur().type == "PUNCT_LPAREN") eat();
@@ -500,6 +540,9 @@ void genAgar() {
     }
 }
 
+// jabtak = while
+// Lstart, cond, ifFalse Lend, body, goto Lstart, Lend
+// start label has to be emitted before the condition so it gets re-evaluated
 void genJabtak() {
     string Lstart = newLabel();
     string Lend = newLabel();
@@ -521,18 +564,21 @@ void genJabtak() {
     popLoopLabels();
 }
 
+// nikal = break
 void genNikal() {
     eat();
     emitBreak();
     if (cur().type == "PUNCT_SEMI") eat();
 }
 
+// jari = continue
 void genJari() {
     eat();
     emitContinue();
     if (cur().type == "PUNCT_SEMI") eat();
 }
 
+// wapis = return (value is optional)
 void genWapis() {
     eat();
     string val = "_";
@@ -543,6 +589,9 @@ void genWapis() {
     if (cur().type == "PUNCT_SEMI") eat();
 }
 
+// main dispatcher, picks generator by current token
+// identifier: try as assignment, if no medalo follows go back and eat 1 token
+// (so we always move forward). Unknown tokens like braces just get eaten
 void genStatement() {
     if (isTypeTok(cur().type) || cur().type == "KEYWORD_DHANCHA") {
         skipDecl();
