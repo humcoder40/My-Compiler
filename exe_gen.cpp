@@ -28,6 +28,7 @@ Quad makeQuad(string op, string arg1, string arg2, string result) {
     return q;
 }
 
+// quad list helpers (same as optimize.cpp)
 void clearQuads() {
     quads.clear();
 }
@@ -40,6 +41,7 @@ void addQuad(Quad q) {
     quads.push_back(q);
 }
 
+// trim spaces/tabs/\r from both ends
 string trimSpaces(string s) {
     while (s.size() > 0 && (s[0] == ' ' || s[0] == '\t')) s.erase(0, 1);
     while (s.size() > 0 && (s[s.size() - 1] == ' ' || s[s.size() - 1] == '\t' || s[s.size() - 1] == '\r')) {
@@ -48,6 +50,7 @@ string trimSpaces(string s) {
     return s;
 }
 
+// quad -> "(op, a, b, res)" text
 string quadToLine(const Quad& q) {
     string s = "(";
     s = s + q.op;
@@ -115,6 +118,7 @@ vector<Quad> readIrFile(const string& path) {
     return result;
 }
 
+// debug print of all quads
 void printAllQuads(const vector<Quad>& list) {
     cout << "=== quads (" << list.size() << ") ===" << endl;
     for (int i = 0; i < (int)list.size(); i++) {
@@ -122,6 +126,7 @@ void printAllQuads(const vector<Quad>& list) {
     }
 }
 
+// ir_opt.txt -> global quads
 void loadQuadsFromIr(const string& path) {
     clearQuads();
     vector<Quad> loaded = readIrFile(path);
@@ -130,6 +135,7 @@ void loadQuadsFromIr(const string& path) {
     }
 }
 
+// stage title
 void printPhaseBanner() {
     cout << "Citu Exe Gen - commit 7" << endl;
 }
@@ -145,6 +151,7 @@ int loadIrOrFail(const string& inputFile) {
     return 1;
 }
 
+// char / name checks used when making c code
 bool isDigitChar(char c) {
     return c >= '0' && c <= '9';
 }
@@ -167,6 +174,7 @@ bool isNumberString(const string& s) {
     return true;
 }
 
+// true if operand is a quoted string
 bool isStringLiteral(const string& s) {
     if (s.size() < 2) return false;
     if (s[0] != '"') return false;
@@ -183,6 +191,7 @@ bool isIgnoredName(const string& s) {
     return false;
 }
 
+// avoid declaring a variable twice
 bool nameAlreadyInList(const vector<string>& names, const string& name) {
     for (int i = 0; i < (int)names.size(); i++) {
         if (names[i] == name) return true;
@@ -190,6 +199,7 @@ bool nameAlreadyInList(const vector<string>& names, const string& name) {
     return false;
 }
 
+// add name to list if its a real variable
 void maybeAddName(vector<string>& names, const string& name) {
     if (isIgnoredName(name)) return;
     if (nameAlreadyInList(names, name)) return;
@@ -232,6 +242,7 @@ vector<string> collectArrayNames() {
     return names;
 }
 
+// true if name was found as an array
 bool isArrayName(const vector<string>& arrays, const string& name) {
     for (int i = 0; i < (int)arrays.size(); i++) {
         if (arrays[i] == name) return true;
@@ -285,6 +296,7 @@ string emitOperand(const string& s) {
     return sanitizeCName(s);
 }
 
+// + - * /
 bool isArithOp(const string& op) {
     if (op == "+") return true;
     if (op == "-") return true;
@@ -293,6 +305,7 @@ bool isArithOp(const string& op) {
     return false;
 }
 
+// comparisons give 1 or 0 in c
 bool isCompareOp(const string& op) {
     if (op == "<") return true;
     if (op == ">") return true;
@@ -318,10 +331,12 @@ string emitInputLine(const Quad& q) {
     return "    scanf(\"%d\", &" + v + ");\n";
 }
 
+// label -> c label
 string emitLabelLine(const Quad& q) {
     return sanitizeCName(q.arg1) + ":\n";
 }
 
+// goto -> c goto
 string emitGotoLine(const Quad& q) {
     return "    goto " + sanitizeCName(q.arg1) + ";\n";
 }
@@ -333,6 +348,7 @@ string emitIfFalseLine(const Quad& q) {
     return "    if (!(" + cond + ")) goto " + lab + ";\n";
 }
 
+// arr[idx] = val
 string emitArrayStoreLine(const Quad& q) {
     string arr = emitOperand(q.arg1);
     string idx = emitOperand(q.arg2);
@@ -340,6 +356,7 @@ string emitArrayStoreLine(const Quad& q) {
     return "    " + arr + "[" + idx + "] = " + val + ";\n";
 }
 
+// dest = arr[idx]
 string emitArrayLoadLine(const Quad& q) {
     string arr = emitOperand(q.arg1);
     string idx = emitOperand(q.arg2);
@@ -355,18 +372,21 @@ string emitOneQuadLine(const Quad& q) {
         string right = emitOperand(q.arg1);
         return "    " + left + " = " + right + ";\n";
     }
+    // + - * /
     if (isArithOp(q.op)) {
         string dest = emitOperand(q.result);
         string a = emitOperand(q.arg1);
         string b = emitOperand(q.arg2);
         return "    " + dest + " = " + a + " " + q.op + " " + b + ";\n";
     }
+    // comparisons
     if (isCompareOp(q.op)) {
         string dest = emitOperand(q.result);
         string a = emitOperand(q.arg1);
         string b = emitOperand(q.arg2);
         return "    " + dest + " = (" + a + " " + q.op + " " + b + ") ? 1 : 0;\n";
     }
+    // io, control flow and arrays
     if (q.op == "print") {
         return emitPrintLine(q);
     }
@@ -391,6 +411,7 @@ string emitOneQuadLine(const Quad& q) {
     return "";
 }
 
+// write every quad as c inside main, returns how many lines
 int emitBodyLines(ofstream& fout) {
     int emitted = 0;
     for (int i = 0; i < (int)quads.size(); i++) {
@@ -414,6 +435,7 @@ void writeOutC(const string& path) {
         return;
     }
 
+    // header + global declarations
     fout << "#include <stdio.h>\n";
     fout << "\n";
     for (int i = 0; i < (int)names.size(); i++) {
@@ -423,6 +445,7 @@ void writeOutC(const string& path) {
         fout << "int " << sanitizeCName(arrays[i]) << "[100];\n";
     }
     fout << "\n";
+    // main body = the quads
     fout << "int main() {\n";
     int emitted = emitBodyLines(fout);
     fout << "    return 0;\n";
@@ -432,6 +455,7 @@ void writeOutC(const string& path) {
     cout << "wrote " << path << " with " << names.size() << " vars, " << arrays.size() << " arrays, " << emitted << " emit lines" << endl;
 }
 
+// quote paths that have spaces
 string quoteIfNeeded(const string& s) {
     if (s.find(' ') == string::npos) return s;
     return "\"" + s + "\"";
@@ -489,6 +513,7 @@ int runExeDemo(const string& exeFile) {
 // ir_opt -> out.c -> program.exe -> demo run
 // returns 1 if a step fails
 int main() {
+    // files for this stage
     string inputFile = "ir_opt.txt";
     string outputFile = "out.c";
     string exeFile = "program.exe";
@@ -500,6 +525,7 @@ int main() {
 
     printAllQuads(quads);
     cout << "loaded " << quadCount() << " quads for exe gen" << endl;
+    // step 1: make out.c, step 2: compile, step 3: demo run
     writeOutC(outputFile);
     if (linkToExe(outputFile, exeFile) == 0) {
         return 1;

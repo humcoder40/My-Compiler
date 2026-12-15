@@ -112,6 +112,7 @@ vector<Tok> readTokensFile(const string& path) {
     return result;
 }
 
+// token cursor helpers
 bool atEnd() {
     return pos >= (int)toks.size();
 }
@@ -140,10 +141,12 @@ Tok look(int n) {
     return toks[pos + n];
 }
 
+// is current token of this type
 bool check(const string& typeName) {
     return cur().type == typeName;
 }
 
+// is current lexeme this text
 bool checkLex(const string& lex) {
     return cur().lex == lex;
 }
@@ -176,6 +179,7 @@ Tok need(const string& typeName, const string& msg) {
     return eat();
 }
 
+// tree node helpers
 Node makeNode(const string& type) {
     Node n;
     n.type = type;
@@ -190,6 +194,7 @@ Node makeNodeVal(const string& type, const string& value) {
     return n;
 }
 
+// attach child to parent
 void addKid(Node& parent, const Node& kid) {
     parent.kids.push_back(kid);
 }
@@ -207,6 +212,7 @@ string escapeJson(const string& s) {
     return out;
 }
 
+// indent string for json
 string spaces(int n) {
     string s = "";
     for (int i = 0; i < n; i++) s = s + " ";
@@ -527,6 +533,7 @@ Node parseInput() {
 
 // picks the rule based on the current token
 Node parseStatement() {
+    // pick rule from the first token
     if (isTypeName(cur().type)) return parseVarDecl();
     if (check("KEYWORD_DHANCHA")) return parseStructVarDecl();
     if (check("KEYWORD_AGAR")) return parseIf();
@@ -625,6 +632,7 @@ Node parseDeclaration() {
         return parseStructVarDecl();
     }
 
+    // every other declaration starts with type + name
     Node typ = parseTypeNode();
     Tok name = need("IDENTIFIER", "expected name");
 
@@ -676,6 +684,7 @@ int main() {
     cout << "Citu Parser" << endl;
     cout << "reading: " << inputFile << endl;
 
+    // load tokens, then parse from the start symbol
     toks = readTokensFile(inputFile);
     if (toks.size() == 0) {
         cout << "no tokens" << endl;

@@ -11,6 +11,7 @@ Documents/__pycache__/
 # Python junk
 __pycache__/
 *.pyc
+_bak/
 
 # build junk
 *.exe

@@ -87,6 +87,7 @@ SymbolEntry makeStructEntry(string name, string scope) {
     return e;
 }
 
+// table / error list helpers
 void clearSymbolTable() {
     symbolTable.clear();
 }
@@ -216,6 +217,7 @@ void printSymbolTable() {
     }
 }
 
+// remember param type for later call checks
 void addParamType(SymbolEntry& e, string t) {
     e.parameterTypes.push_back(t);
 }
@@ -438,9 +440,11 @@ void collectStructFields(string structName) {
 void fillSymbolTableFromTokens() {
     clearSymbolTable();
     pos = 0;
+    // scope starts global, changes inside functions
     string scope = "global";
     int blockDepth = 0;
 
+    // walk all tokens once
     while (!atEnd()) {
         // dhancha: struct definition or struct variable
         if (cur().type == "KEYWORD_DHANCHA") {
@@ -780,6 +784,7 @@ void runScopeAndTypeChecks() {
             continue;
         }
 
+        // track braces so we know when the function ends
         if (toks[i].type == "PUNCT_SHRO") {
             if (scope != "global") blockDepth++;
             i++;
@@ -831,6 +836,7 @@ void runScopeAndTypeChecks() {
             continue;
         }
 
+        // statements with their own checks
         if (toks[i].type == "KEYWORD_POOCHO") {
             checkPoocho(i, scope);
             i++;
@@ -873,6 +879,7 @@ void writeSymbolsFile(const string& path) {
     fout.close();
 }
 
+// one error per line
 void writeErrorsFile(const string& path) {
     ofstream fout(path.c_str());
     if (!fout.is_open()) return;
@@ -882,6 +889,7 @@ void writeErrorsFile(const string& path) {
     fout.close();
 }
 
+// short summary + all errors
 void writeReportFile(const string& path) {
     ofstream fout(path.c_str());
     if (!fout.is_open()) return;
@@ -897,6 +905,7 @@ void writeReportFile(const string& path) {
     fout.close();
 }
 
+// summary on console
 void printFinalReport() {
     cout << "=== semantic report ===" << endl;
     cout << "symbols collected: " << symbolTableSize() << endl;
@@ -915,6 +924,7 @@ int main() {
     cout << "dhancha members + final report" << endl;
     cout << "reading: " << inputFile << endl;
 
+    // start fresh
     clearErrors();
     toks = readTokensFile(inputFile);
     if (toks.size() == 0) {
@@ -926,6 +936,7 @@ int main() {
     fillSymbolTableFromTokens();
     runScopeAndTypeChecks();
 
+    // show results, then save them to files
     printSymbolTable();
     printErrors();
     printFinalReport();

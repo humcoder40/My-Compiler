@@ -19,6 +19,7 @@ struct Quad {
 // whole program lives here
 vector<Quad> quads;
 
+// build a quad from 4 fields
 Quad makeQuad(string op, string arg1, string arg2, string result) {
     Quad q;
     q.op = op;
@@ -28,6 +29,7 @@ Quad makeQuad(string op, string arg1, string arg2, string result) {
     return q;
 }
 
+// quad list helpers
 void clearQuads() {
     quads.clear();
 }
@@ -108,6 +110,7 @@ vector<Quad> readIrFile(const string& path) {
     return result;
 }
 
+// write all quads to a file, one per line
 void writeIrFile(const string& path, const vector<Quad>& list) {
     ofstream fout(path.c_str());
     if (!fout.is_open()) {
@@ -128,6 +131,7 @@ void printAllQuads(const vector<Quad>& list) {
     }
 }
 
+// ir.txt -> global quads
 void loadQuadsFromIr(const string& path) {
     clearQuads();
     vector<Quad> loaded = readIrFile(path);
@@ -136,10 +140,12 @@ void loadQuadsFromIr(const string& path) {
     }
 }
 
+// global quads -> ir_opt.txt
 void copyQuadsToOptFile(const string& path) {
     writeIrFile(path, quads);
 }
 
+// small char / number helpers
 bool isDigitChar(char c) {
     return c >= '0' && c <= '9';
 }
@@ -173,6 +179,7 @@ bool isIntString(const string& s) {
     return true;
 }
 
+// string -> int (no error checking, we checked before)
 int stringToIntVal(const string& s) {
     int n = 0;
     int i = 0;
@@ -228,6 +235,7 @@ bool evalFoldInt(const string& op, int a, int b, int& outVal) {
     return false;
 }
 
+// replace the op with a plain assign of the result
 Quad foldQuadToAssign(const Quad& q, int value) {
     return makeQuad("=", intToStringVal(value), "_", q.result);
 }
@@ -356,6 +364,7 @@ void applyCopyPeephole() {
     for (int i = 0; i < (int)quads.size(); i++) {
         Quad q = quads[i];
 
+        // peephole case 1: temp copy followed by assignment
         // look ahead
         if (q.op == "=" && isTempName(q.arg1) && i + 1 < (int)quads.size()) {
             Quad next = quads[i + 1];
@@ -368,6 +377,7 @@ void applyCopyPeephole() {
             }
         }
 
+        // peephole case 2: previous quad was t = src, use src directly
         // look back, replace temp with its source
         if (i > 0 && out.size() > 0) {
             Quad prev = out[out.size() - 1];
@@ -400,6 +410,7 @@ void applyCopyPeephole() {
     cout << "copy peephole changed " << changed << " quads" << endl;
 }
 
+// used-name list helpers for dead code pass
 bool nameInList(const vector<string>& list, const string& name) {
     for (int i = 0; i < (int)list.size(); i++) {
         if (list[i] == name) return true;
@@ -457,10 +468,12 @@ void collectUsedNames(vector<string>& used) {
     }
 }
 
+// true if some quad reads this name
 bool isUsedName(const vector<string>& used, const string& name) {
     return nameInList(used, name);
 }
 
+// remove leftover nop quads
 void removeNopQuads() {
     vector<Quad> out;
     for (int i = 0; i < (int)quads.size(); i++) {
@@ -475,13 +488,16 @@ void removeNopQuads() {
 void applyDeadTempRemoval() {
     int totalRemoved = 0;
     bool changed = true;
+    // repeat until nothing more can be removed
     while (changed) {
         changed = false;
+        // find names that are still read
         vector<string> used;
         collectUsedNames(used);
         vector<Quad> out;
         for (int i = 0; i < (int)quads.size(); i++) {
             string tname = "";
+            // temp never read -> drop it
             if (quadDefinesTemp(quads[i], tname)) {
                 if (!isUsedName(used, tname)) {
                     totalRemoved = totalRemoved + 1;
@@ -510,6 +526,7 @@ void runOptimizerHooks() {
     applyDeadTempRemoval();
 }
 
+// stage title
 void printPhaseBanner() {
     cout << "Citu Optimizer 1 - commit 6" << endl;
 }
@@ -525,11 +542,13 @@ int loadIrOrFail(const string& inputFile) {
     return 1;
 }
 
+// save optimized quads
 void writeOptIr(const string& outputFile) {
     copyQuadsToOptFile(outputFile);
     cout << "wrote " << outputFile << " (" << quadCount() << " quads)" << endl;
 }
 
+// shows how many quads the passes removed
 void printQuadCountSummary(int beforeCount, int afterCount) {
     int dropped = beforeCount - afterCount;
     cout << "quad count before: " << beforeCount << endl;
@@ -540,6 +559,7 @@ void printQuadCountSummary(int beforeCount, int afterCount) {
 // ir.txt -> optimize -> ir_opt.txt
 // returns 1 if no input so citu menu knows it failed
 int main() {
+    // files for this stage
     string inputFile = "ir.txt";
     string outputFile = "ir_opt.txt";
     int beforeCount = 0;
@@ -550,10 +570,12 @@ int main() {
         return 1;
     }
 
+    // remember size so we can print the difference
     beforeCount = quadCount();
     cout << "before:" << endl;
     printAllQuads(quads);
 
+    // run the 4 passes in order
     runOptimizerHooks();
 
     afterCount = quadCount();

@@ -19,11 +19,13 @@ string gppPath() {
     return "g++";
 }
 
+// wrap path in quotes if it has spaces
 string quotePath(const string& s) {
     if (s.find(' ') == string::npos) return s;
     return "\"" + s + "\"";
 }
 
+// 1 if file can be opened
 int fileExists(const string& path) {
     ifstream fin(path.c_str());
     if (!fin.is_open()) return 0;
@@ -46,6 +48,7 @@ int runTool(const string& exeName) {
     return 1;
 }
 
+// compile one stage cpp into its exe
 int buildOneTool(const string& cppName, const string& exeName) {
     string gpp = gppPath();
     string cmd = quotePath(gpp) + " -o " + exeName + " " + cppName;
@@ -104,6 +107,7 @@ int copyFileToSample(const string& src) {
 
 // lexer -> parser -> semantic -> codegen -> optimize -> exe_gen
 int runFullPipeline() {
+    // make sure all stage exes exist first
     if (!ensureTools()) return 0;
     if (!runTool("lexer.exe")) return 0;
     if (!runTool("parser.exe")) return 0;
@@ -115,12 +119,14 @@ int runFullPipeline() {
     return 1;
 }
 
+// wait so the menu output stays visible
 void pauseEnter() {
     cout << endl << "press Enter...";
     string junk;
     getline(cin, junk);
 }
 
+// title box at startup
 void showBanner() {
     cout << endl;
     cout << "========================================" << endl;
@@ -131,6 +137,7 @@ void showBanner() {
     cout << "========================================" << endl;
 }
 
+// print the options
 void showMenu() {
     cout << endl;
     cout << "1) Compile sample_input.citu (full pipeline)" << endl;
@@ -142,6 +149,7 @@ void showMenu() {
     cout << endl << "choice: ";
 }
 
+// print sample_input.citu to console
 void showSample() {
     ifstream fin("sample_input.citu");
     if (!fin.is_open()) {
@@ -157,6 +165,7 @@ void showSample() {
     cout << "--------------------------" << endl;
 }
 
+// run the compiled program.exe
 void runProgram() {
     if (!fileExists("program.exe")) {
         cout << "no program.exe - compile first (option 1 or 2)" << endl;
@@ -175,6 +184,7 @@ int main() {
 
     showBanner();
 
+    // keep showing menu until user exits
     while (1) {
         showMenu();
         if (!getline(cin, choice)) break;
@@ -190,6 +200,7 @@ int main() {
                 runFullPipeline();
             }
             pauseEnter();
+        // option 2 asks for a path and copies it first
         } else if (choice == "2") {
             cout << "path to .citu file: ";
             if (!getline(cin, path)) break;

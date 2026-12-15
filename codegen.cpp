@@ -51,6 +51,7 @@ Quad makeQuad(string op, string arg1, string arg2, string result) {
     return q;
 }
 
+// quad list helpers
 void clearQuads() {
     quads.clear();
     breakStack.clear();
@@ -68,6 +69,7 @@ void emitQuad(string op, string arg1, string arg2, string result) {
     quads.push_back(makeQuad(op, arg1, arg2, result));
 }
 
+// shortcuts for common quads
 void emitBinary(string op, string a, string b, string res) {
     emitQuad(op, a, b, res);
 }
@@ -171,6 +173,7 @@ string quadToLine(const Quad& q) {
     return s;
 }
 
+// console output
 void printOneQuad(const Quad& q) {
     cout << quadToLine(q) << endl;
 }
@@ -183,6 +186,7 @@ void printAllQuads() {
     }
 }
 
+// save quads to ir.txt
 void writeIrFile(const string& path) {
     ofstream fout(path.c_str());
     if (!fout.is_open()) {
@@ -294,6 +298,7 @@ bool isTypeTok(const string& t) {
     return false;
 }
 
+// operator tokens we turn into quads
 bool isBinOpTok(const string& t) {
     if (t == "OP_PLUS") return true;
     if (t == "OP_MINUS") return true;
@@ -308,6 +313,7 @@ bool isBinOpTok(const string& t) {
     return false;
 }
 
+// token type -> operator symbol
 string binOpLex(const string& t) {
     if (t == "OP_PLUS") return "+";
     if (t == "OP_MINUS") return "-";
@@ -459,6 +465,7 @@ void skipUntilSemi() {
     if (cur().type == "PUNCT_SEMI") eat();
 }
 
+// print / input quads
 void emitPrint(string val) {
     emitQuad("print", val, "_", "_");
 }
@@ -593,10 +600,12 @@ void genWapis() {
 // identifier: try as assignment, if no medalo follows go back and eat 1 token
 // (so we always move forward). Unknown tokens like braces just get eaten
 void genStatement() {
+    // declarations make no code
     if (isTypeTok(cur().type) || cur().type == "KEYWORD_DHANCHA") {
         skipDecl();
         return;
     }
+    // keyword statements
     if (cur().type == "KEYWORD_DIKHAO") {
         genDikhao();
         return;
@@ -625,6 +634,7 @@ void genStatement() {
         genWapis();
         return;
     }
+    // assignment, otherwise rewind and skip the identifier
     if (cur().type == "IDENTIFIER") {
         int save = pos;
         LVal maybe = parseLVal();
@@ -642,6 +652,7 @@ void genStatement() {
     eat();
 }
 
+// reset state and generate statement by statement
 void generateFromTokens() {
     clearQuads();
     pos = 0;
@@ -657,6 +668,7 @@ int main() {
     cout << "Citu Code Gen 1 - commit 5" << endl;
     cout << "reading: " << inputFile << endl;
 
+    // load tokens, generate, save
     toks = readTokensFile(inputFile);
     if (toks.size() == 0) {
         cout << "no tokens (run lexer first)" << endl;

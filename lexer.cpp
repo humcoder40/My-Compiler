@@ -106,6 +106,7 @@ string makeTokenLine(int line, const string& typeName, const string& lexeme) {
     return out;
 }
 
+// build the token line and store it
 void addToken(vector<string>& tokens, int line, const string& typeName, const string& lexeme) {
     tokens.push_back(makeTokenLine(line, typeName, lexeme));
 }
@@ -212,6 +213,7 @@ bool tryTwoCharOp(const string& src, int& i, string& op) {
     return false;
 }
 
+// single char -> token type
 string singleOpType(char c) {
     if (c == '+') return "OP_PLUS";
     if (c == '-') return "OP_MINUS";
@@ -230,6 +232,7 @@ string singleOpType(char c) {
     return "UNKNOWN";
 }
 
+// two char op -> token type
 string twoCharOpType(const string& op) {
     if (op == "==") return "OP_EQ";
     if (op == "!=") return "OP_NEQ";
@@ -238,6 +241,7 @@ string twoCharOpType(const string& op) {
     return "UNKNOWN";
 }
 
+// true if char is an operator or punctuation
 bool isSingleOpChar(char c) {
     return c == '+' || c == '-' || c == '*' || c == '/' ||
            c == '<' || c == '>' || c == ';' || c == ',' ||
@@ -251,6 +255,7 @@ void lexSource(const string& src, vector<string>& tokens) {
     int i = 0;
     int line = 1;
 
+    // scan until end of source
     while (i < (int)src.size()) {
         skipSpaces(src, i, line);
         if (i >= (int)src.size()) break;
@@ -324,12 +329,14 @@ int main() {
     cout << "Citu Lexer" << endl;
     cout << "reading: " << inputFile << endl;
 
+    // stage 1: read source
     string src = readWholeFile(inputFile);
     if (src == "") {
         return 1;
     }
 
     vector<string> tokens;
+    // stage 2: scan into tokens, then save
     lexSource(src, tokens);
 
     writeTokensFile(outputFile, tokens);
