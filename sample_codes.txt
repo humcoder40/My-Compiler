@@ -1,0 +1,157 @@
+Citu sample programs — copy ONE program at a time into the UI (not this whole file).
+For programs that use poocho, put the suggested inputs in the UI "Program input" box.
+
+========================================
+SAMPLE 1 — Add two numbers (basic I/O)
+Suggested input:
+10
+20
+========================================
+khali asal() shro
+    int qeemat1;
+    int qeemat2;
+    int jama;
+    dikhao("Enter first number: ");
+    poocho(qeemat1);
+    dikhao("Enter second number: ");
+    poocho(qeemat2);
+    jama medalo qeemat1 + qeemat2;
+    dikhao("Total sum is: ", jama);
+khatam
+
+========================================
+SAMPLE 2 — Multiply two numbers
+Suggested input:
+6
+7
+========================================
+khali asal() shro
+    int a;
+    int b;
+    int hasil;
+    dikhao("Enter a: ");
+    poocho(a);
+    dikhao("Enter b: ");
+    poocho(b);
+    hasil medalo a * b;
+    dikhao("Product is: ", hasil);
+khatam
+
+========================================
+SAMPLE 3 — If / else (agar / warna)
+Suggested input:
+15
+========================================
+khali asal() shro
+    int n;
+    dikhao("Enter a number: ");
+    poocho(n);
+    agar (n >= 10) shro
+        dikhao("Big number");
+    khatam
+    warna shro
+        dikhao("Small number");
+    khatam
+khatam
+
+========================================
+SAMPLE 4 — While loop (jabtak) countdown
+Suggested input:
+(none)
+========================================
+khali asal() shro
+    int i;
+    i medalo 5;
+    jabtak (i > 0) shro
+        dikhao("count: ", i);
+        i medalo (i - 1);
+    khatam
+    dikhao("done");
+khatam
+
+========================================
+SAMPLE 5 — Array + while + if (find zero)
+Suggested input:
+(none)
+========================================
+khali asal() shro
+    int SIZE;
+    int a[5];
+    int i;
+    SIZE medalo 5;
+    i medalo 0;
+    a[0] medalo 1;
+    a[1] medalo 2;
+    a[2] medalo 0;
+    a[3] medalo 4;
+    a[4] medalo 5;
+    jabtak (i < SIZE) shro
+        agar (a[i] == 0) shro
+            dikhao("Found zero at index: ", i);
+            nikal;
+        khatam
+        i medalo (i + 1);
+    khatam
+khatam
+
+========================================
+SAMPLE 6 — Constant folding friendly (opts demo)
+Suggested input:
+(none)
+========================================
+khali asal() shro
+    int x;
+    int y;
+    x medalo 10 + 20;
+    y medalo x * 1;
+    dikhao("x is: ", x);
+    dikhao("y is: ", y);
+khatam
+
+========================================
+SAMPLE 7 — Compare two numbers
+Suggested input:
+8
+8
+========================================
+khali asal() shro
+    int a;
+    int b;
+    dikhao("Enter first: ");
+    poocho(a);
+    dikhao("Enter second: ");
+    poocho(b);
+    agar (a == b) shro
+        dikhao("Equal");
+    khatam
+    warna shro
+        dikhao("Not equal");
+    khatam
+khatam
+
+========================================
+SAMPLE 8 — Struct + switch (dhancha / chuno)
+Suggested input:
+(none)
+========================================
+dhancha Student shro
+    int id;
+    float marks;
+khatam;
+
+khali asal() shro
+    dhancha Student s1;
+    s1.id medalo 101;
+    s1.marks medalo 85.5;
+    chuno (s1.id) shro
+        soorat 101:
+            dikhao("Student 101 found with marks: ", s1.marks);
+            nikal;
+        soorat 102:
+            dikhao("Student 102 found.");
+            nikal;
+        baqi:
+            dikhao("Unknown student ID.");
+            nikal;
+    khatam
+khatam
