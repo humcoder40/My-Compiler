@@ -1,7 +1,6 @@
-// citu.cpp - menu driver for the citu compiler
-// doesnt compile anything itself, just builds and runs the stage exes in order
-// lexer -> parser -> semantic -> codegen -> optimize -> exe_gen
-// layout: src/ = code, samples/ = .citu inputs, build/ = tools + outputs
+// citu.cpp — menu driver (orchestrates the pipeline, no compiler logic here)
+// Builds stage tools into build/*.exe; runs lex→parse→semantic→codegen→optimize→exe_gen
+// Inputs: samples/sample_input.citu (and copies for custom files); outputs live under build/
 
 #include <iostream>
 #include <fstream>
@@ -19,7 +18,8 @@ const string SRC_DIR = "src\\";
 const string BUILD_DIR = "build\\";
 const string SAMPLE_FILE = "samples\\sample_input.citu";
 
-// find g++ (winlibs path first, else from PATH)
+// --- toolchain paths ---
+
 string gppPath() {
     string full = "C:\\Users\\Asus\\AppData\\Local\\Microsoft\\WinGet\\Packages\\BrechtSanders.WinLibs.POSIX.UCRT_Microsoft.Winget.Source_8wekyb3d8bbwe\\mingw64\\bin\\g++.exe";
     ifstream check(full.c_str());
@@ -50,6 +50,8 @@ void ensureBuildDir() {
     mkdir("build", 0755);
 #endif
 }
+
+// --- run / build stage exes in build/ ---
 
 int runTool(const string& exeName) {
     string path = BUILD_DIR + exeName;
@@ -127,6 +129,7 @@ int copyFileToSample(const string& src) {
     return 1;
 }
 
+// Run all six stages in order (tokens → tree → symbols → ir → ir_opt → program.exe)
 int runFullPipeline() {
     ensureBuildDir();
     if (!ensureTools()) return 0;
@@ -139,6 +142,8 @@ int runFullPipeline() {
     cout << endl << "pipeline done. build/program.exe is ready." << endl;
     return 1;
 }
+
+// --- menu UI ---
 
 void pauseEnter() {
     cout << endl << "press Enter...";

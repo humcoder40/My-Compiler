@@ -1,7 +1,6 @@
-// parser.cpp - phase 2 of the citu compiler (syntax analysis)
-// reads tokens.txt from the lexer, checks the grammar and builds an AST -> tree.json
-// recursive descent, one function per grammar rule
-// pipeline: source -> lexer -> tokens.txt -> parser -> tree.json
+// parser.cpp — Phase 2: syntax analysis (recursive descent)
+// Reads build/tokens.txt, writes build/tree.json (AST as JSON)
+// One parse function per major grammar rule; Node + Tok hold the tree and tokens
 
 #include <iostream>
 #include <fstream>
@@ -9,7 +8,7 @@
 #include <vector>
 using namespace std;
 
-// one token from tokens.txt
+// one token loaded from build/tokens.txt
 struct Tok {
     int line;
     string type;
@@ -23,11 +22,12 @@ struct Node {
     vector<Node> kids;
 };
 
-// token list + current position
 vector<Tok> toks;
 int pos = 0;
 
-// int float char khali, used to spot declarations
+// --- token file loading ---
+
+// true for int/float/char/khali type tokens
 bool isTypeName(const string& t) {
     if (t == "KEYWORD_INT") return true;
     if (t == "KEYWORD_FLOAT") return true;
@@ -112,7 +112,8 @@ vector<Tok> readTokensFile(const string& path) {
     return result;
 }
 
-// token cursor helpers
+// --- token cursor ---
+
 bool atEnd() {
     return pos >= (int)toks.size();
 }
@@ -179,7 +180,8 @@ Tok need(const string& typeName, const string& msg) {
     return eat();
 }
 
-// tree node helpers
+// --- AST + JSON output ---
+
 Node makeNode(const string& type) {
     Node n;
     n.type = type;
@@ -261,7 +263,8 @@ Node parseExpression();
 Node parseStatement();
 Node parseStatementList();
 
-// caller already checked its a type token
+// --- grammar: lvalues & expressions ---
+
 Node parseTypeNode() {
     Tok t = eat();
     return makeNodeVal("TYPE_NODE", t.lex);
@@ -358,7 +361,8 @@ Node parseVarDecl() {
     return var;
 }
 
-// dhancha point p;  (optional [size] for arrays of structs)
+// --- grammar: statements ---
+
 Node parseStructVarDecl() {
     need("KEYWORD_DHANCHA", "expected dhancha");
     Tok tname = need("IDENTIFIER", "expected struct type");
@@ -578,7 +582,8 @@ Node parseStatementList() {
     return block;
 }
 
-// int a, float b  (empty if next is ")")
+// --- grammar: declarations (program / struct / function) ---
+
 Node parseParamList() {
     Node list = makeNode("PARAM_LIST_NODE");
     if (check("PUNCT_RPAREN")) return list;
@@ -676,7 +681,6 @@ Node parseProgram() {
     return prog;
 }
 
-// reads tokens.txt, parses, writes tree.json (returns 1 if no tokens)
 int main() {
     string inputFile = "build/tokens.txt";
     string outputFile = "build/tree.json";

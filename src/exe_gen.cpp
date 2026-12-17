@@ -1,7 +1,6 @@
-// exe_gen.cpp - last stage of citu (native backend)
-// reads ir_opt.txt, writes x86-64 assembly out.s, then assembles+links to program.exe
-// printf/scanf come from the C library; the program body itself is our assembly
-// then runs once with demo inputs
+// exe_gen.cpp — Phase 6: native code generation (x86-64)
+// Reads build/ir_opt.txt → build/out.s → gcc → build/program.exe
+// Uses printf/scanf from libc; demo run feeds build/demo_input.txt via redirect
 
 #include <iostream>
 #include <fstream>
@@ -19,6 +18,8 @@ struct Quad {
 };
 
 vector<Quad> quads;
+
+// --- load quads from build/ir_opt.txt ---
 
 Quad makeQuad(string op, string arg1, string arg2, string result) {
     Quad q;
@@ -142,6 +143,8 @@ int loadIrOrFail(const string& inputFile) {
     }
     return 1;
 }
+
+// --- collect vars, arrays, string literals for .bss / .rdata ---
 
 bool isDigitChar(char c) {
     return c >= '0' && c <= '9';
@@ -298,6 +301,8 @@ int findStringIndex(const vector<string>& strs, const string& s) {
     }
     return -1;
 }
+
+// --- per-quad x86 emit (Windows x64 calling convention) ---
 
 bool isArithOp(const string& op) {
     if (op == "+") return true;
@@ -500,7 +505,7 @@ int emitBodyAsm(ofstream& fout, const vector<string>& strs) {
     return emitted;
 }
 
-// step 1: ir -> out.s (x86-64 AT&T, Windows MinGW ABI for calls)
+// Write full build/out.s: .rdata formats, .bss vars, main + quad body
 void writeOutAsm(const string& path) {
     vector<string> names = collectVarNames();
     vector<string> arrays = collectArrayNames();
@@ -587,7 +592,7 @@ string findGccCompiler() {
     return "gcc";
 }
 
-// step 2: out.s -> program.exe (assembler + linker via gcc)
+// Invoke gcc on build/out.s to produce build/program.exe
 int assembleAndLink(const string& asmFile, const string& exeFile) {
     string gcc = findGccCompiler();
     string cmd = quoteIfNeeded(gcc);
@@ -605,7 +610,7 @@ int assembleAndLink(const string& asmFile, const string& exeFile) {
     return 1;
 }
 
-// step 3: run exe with demo input so scanf doesnt hang
+// Quick test: redirect stdin from build/demo_input.txt so poocho does not block
 int runExeDemo(const string& exeFile) {
     ofstream fin("build/demo_input.txt");
     if (!fin.is_open()) {
@@ -625,7 +630,6 @@ int runExeDemo(const string& exeFile) {
     return 1;
 }
 
-// ir_opt -> out.s -> program.exe -> demo run
 int main() {
     string inputFile = "build/ir_opt.txt";
     string outputFile = "build/out.s";

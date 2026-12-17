@@ -1,6 +1,6 @@
-// optimize.cpp - optimizer stage of citu
-// pipeline: lexer -> parser -> semantic -> codegen -> optimize -> exe gen
-// reads quads from ir.txt, runs a few passes, writes ir_opt.txt
+// optimize.cpp — Phase 5: IR optimization
+// Reads build/ir.txt, writes build/ir_opt.txt (same quad line format as codegen)
+// Runs constant folding, algebraic simplify, copy peephole, dead temp removal
 
 #include <iostream>
 #include <fstream>
@@ -19,7 +19,8 @@ struct Quad {
 // whole program lives here
 vector<Quad> quads;
 
-// build a quad from 4 fields
+// --- quad I/O (parse/write IR files) ---
+
 Quad makeQuad(string op, string arg1, string arg2, string result) {
     Quad q;
     q.op = op;
@@ -131,7 +132,6 @@ void printAllQuads(const vector<Quad>& list) {
     }
 }
 
-// ir.txt -> global quads
 void loadQuadsFromIr(const string& path) {
     clearQuads();
     vector<Quad> loaded = readIrFile(path);
@@ -145,7 +145,8 @@ void copyQuadsToOptFile(const string& path) {
     writeIrFile(path, quads);
 }
 
-// small char / number helpers
+// --- int literal helpers (folding & temp names) ---
+
 bool isDigitChar(char c) {
     return c >= '0' && c <= '9';
 }
@@ -253,8 +254,8 @@ bool tryFoldOneQuad(const Quad& q, Quad& outQ) {
     return true;
 }
 
-// pass 1: constant folding
-// t1 = 2 + 3  ->  t1 = 5
+// --- pass 1: constant folding ---
+
 void applyConstantFolding() {
     vector<Quad> out;
     int folded = 0;
@@ -271,7 +272,8 @@ void applyConstantFolding() {
     cout << "constant folding changed " << folded << " quads" << endl;
 }
 
-// temps look like t1, t2...
+// --- algebraic simplify (x+0, x*1, self-assign nop) ---
+
 bool isTempName(const string& s) {
     if (s.size() < 2) return false;
     if (s[0] != 't') return false;
@@ -350,14 +352,13 @@ void applyAlgebraicSimplify() {
     cout << "algebraic simplify changed " << changed << " quads" << endl;
 }
 
-// not used anywhere
 string replaceIfCopy(string name, const string& from, const string& to) {
     if (name == from) return to;
     return name;
 }
 
-// pass 3: copy peephole
-// t1 = x ; y = t1  ->  y = x
+// --- copy peephole (chain temp copies into one assign) ---
+
 void applyCopyPeephole() {
     vector<Quad> out;
     int changed = 0;
@@ -410,7 +411,8 @@ void applyCopyPeephole() {
     cout << "copy peephole changed " << changed << " quads" << endl;
 }
 
-// used-name list helpers for dead code pass
+// --- dead temp removal (keep side-effect quads & labels) ---
+
 bool nameInList(const vector<string>& list, const string& name) {
     for (int i = 0; i < (int)list.size(); i++) {
         if (list[i] == name) return true;
@@ -518,7 +520,6 @@ void applyDeadTempRemoval() {
     cout << "dead temp removal dropped " << totalRemoved << " quads" << endl;
 }
 
-// run all passes
 void runOptimizerHooks() {
     applyConstantFolding();
     applyAlgebraicSimplify();
@@ -556,8 +557,6 @@ void printQuadCountSummary(int beforeCount, int afterCount) {
     cout << "quads removed: " << dropped << endl;
 }
 
-// ir.txt -> optimize -> ir_opt.txt
-// returns 1 if no input so citu menu knows it failed
 int main() {
     // files for this stage
     string inputFile = "build/ir.txt";

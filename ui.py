@@ -1,3 +1,8 @@
+# ui.py — optional GUI for the Citu compiler
+# Saves the editor buffer to samples/sample_input.citu, builds tools into build/
+# if needed, runs the same pipeline as citu.cpp, then runs build/program.exe.
+# Layout: paste source on top, poocho inputs on the left, log/output on the right.
+
 import os
 import subprocess
 import threading
@@ -48,6 +53,7 @@ STEPS = [
 
 
 def pick_font(families, size, weight="normal"):
+    """Pick the first installed font from the list (fallback Consolas)."""
     available = set(tkfont.families())
     for name in families:
         if name in available:
@@ -56,6 +62,7 @@ def pick_font(families, size, weight="normal"):
 
 
 def make_env():
+    """PATH with MinGW so g++ / gcc are found when building tools."""
     env = os.environ.copy()
     path = env.get("PATH", "")
     if MINGW_BIN not in path:
@@ -64,6 +71,7 @@ def make_env():
 
 
 def run_cmd(cmd, stdin_text=None):
+    """Run a process from the project root; capture stdout/stderr as text."""
     return subprocess.run(
         cmd,
         cwd=ROOT,
@@ -78,11 +86,13 @@ def run_cmd(cmd, stdin_text=None):
 
 
 def ensure_build_dir():
+    """Create build/ and samples/ if missing."""
     os.makedirs(BUILD_DIR, exist_ok=True)
     os.makedirs(SAMPLES_DIR, exist_ok=True)
 
 
 def ensure_tool(exe_name, cpp_name, log):
+    """Compile src/<cpp> into build/<exe> when the tool binary is missing."""
     ensure_build_dir()
     exe_path = os.path.join(BUILD_DIR, exe_name)
     if os.path.isfile(exe_path):
@@ -100,6 +110,8 @@ def ensure_tool(exe_name, cpp_name, log):
 
 
 class CituUi:
+    """Main window: source editor, stdin box, output log, Run button."""
+
     def __init__(self, root):
         self.root = root
         root.title("Citu")
@@ -290,6 +302,7 @@ class CituUi:
             self.set_status("failed  ·  see OUTPUT for details")
 
     def run_pipeline(self, code, stdin_text):
+        """Background worker: save sample → ensure tools → run phases → run program.exe."""
         ok = False
         try:
             ensure_build_dir()

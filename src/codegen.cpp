@@ -1,7 +1,6 @@
-// Intermediate code generator for citu (last stage after lexer + semantic)
-// Reads tokens.txt and makes three address code as quads: (op, arg1, arg2, result)
-// Unused slots are "_". Output goes to ir.txt and the console
-// No parse tree, it's just recursive descent straight on the tokens
+// codegen.cpp — Phase 4: intermediate code (3-address quads)
+// Reads build/tokens.txt, writes build/ir.txt; also prints IR to console
+// Quad shape: (op, arg1, arg2, result); "_" means unused; token-driven like semantic
 
 #include <iostream>
 #include <fstream>
@@ -23,8 +22,7 @@ struct Tok {
     string lex;
 };
 
-// left side of an assignment
-// base can have dots (a.b), index is the temp/value of [idx]
+// Assignment target: plain name, dotted member (a.b), or array cell (index temp)
 struct LVal {
     string base;
     string index;
@@ -41,7 +39,8 @@ int tempCount = 0;
 int labelCount = 0;
 int pos = 0;
 
-// quad helpers
+// --- quad list & emit helpers ---
+
 Quad makeQuad(string op, string arg1, string arg2, string result) {
     Quad q;
     q.op = op;
@@ -159,7 +158,8 @@ string newLabel() {
     return makeLabelName();
 }
 
-// printing / writing ir
+// --- print / save build/ir.txt ---
+
 string quadToLine(const Quad& q) {
     string s = "(";
     s = s + q.op;
@@ -186,7 +186,6 @@ void printAllQuads() {
     }
 }
 
-// save quads to ir.txt
 void writeIrFile(const string& path) {
     ofstream fout(path.c_str());
     if (!fout.is_open()) {
@@ -199,7 +198,8 @@ void writeIrFile(const string& path) {
     fout.close();
 }
 
-// token reading (same as semantic.cpp)
+// --- tokens (shared format with lexer / semantic) ---
+
 string trimSpaces(string s) {
     while (s.size() > 0 && (s[0] == ' ' || s[0] == '\t')) s.erase(0, 1);
     while (s.size() > 0 && (s[s.size() - 1] == ' ' || s[s.size() - 1] == '\t' || s[s.size() - 1] == '\r')) {
@@ -255,7 +255,8 @@ vector<Tok> readTokensFile(const string& path) {
     return result;
 }
 
-// token cursor helpers
+// --- token cursor ---
+
 bool atEnd() {
     return pos >= (int)toks.size();
 }
@@ -328,12 +329,10 @@ string binOpLex(const string& t) {
     return "?";
 }
 
-// forward decls (they call each other)
 string genExpr();
 string genFactor();
 
-// expressions
-// parses a / a.b / a[expr]. The index expr is generated right away
+// --- expressions & lvalues (temps for array loads) ---
 // so its temps come out before the load/store
 LVal parseLVal() {
     LVal v;
@@ -425,8 +424,8 @@ string genExpr() {
     return left;
 }
 
-// statements
-// declarations dont make code so just skip them
+// --- statements: control flow, print/input, skip decls ---
+
 void skipDecl() {
     if (isTypeTok(cur().type)) {
         eat();
@@ -652,7 +651,7 @@ void genStatement() {
     eat();
 }
 
-// reset state and generate statement by statement
+// Entry: scan all tokens and fill the global quads vector
 void generateFromTokens() {
     clearQuads();
     pos = 0;

@@ -1,7 +1,6 @@
-// lexer.cpp - phase 1 of the citu compiler (lexical analysis)
-// reads sample_input.citu and chops it into tokens -> tokens.txt
-// token line format: <line, TYPE, lexeme>  (parser.cpp has to match this)
-// pipeline: source -> lexer -> tokens.txt -> parser -> tree.json
+// lexer.cpp — Phase 1: lexical analysis
+// Reads samples/sample_input.citu, writes build/tokens.txt (one token per line)
+// Token format: <line, TYPE, lexeme> — must match parser.cpp's parseTokenLine
 
 #include <iostream>
 #include <fstream>
@@ -10,7 +9,8 @@
 #include <cctype>
 using namespace std;
 
-// checking ranges by hand instead of isalpha
+// --- character / string helpers ---
+
 bool isLetter(char c) {
     return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_';
 }
@@ -31,6 +31,8 @@ bool startsWith(const string& s, int i, const string& word) {
     }
     return true;
 }
+
+// --- Citu keywords & token names (Urdu spellings in source) ---
 
 // keywords of citu (khali = void, agar = if, warna = else, jabtak = while,
 // dohrao = for, chuno = switch, soorat = case, baqi = default, nikal = break,
@@ -94,6 +96,8 @@ bool isAssignWord(const string& w) {
     return w == "medalo";
 }
 
+// --- token list I/O ---
+
 // builds "<line, TYPE, lexeme>", parseTokenLine in parser splits it back
 string makeTokenLine(int line, const string& typeName, const string& lexeme) {
     string out = "<";
@@ -127,7 +131,6 @@ string readWholeFile(const string& path) {
     return all;
 }
 
-// tokens.txt = lexer output / parser input
 void writeTokensFile(const string& path, const vector<string>& tokens) {
     ofstream fout(path.c_str());
     if (!fout.is_open()) {
@@ -140,7 +143,8 @@ void writeTokensFile(const string& path, const vector<string>& tokens) {
     fout.close();
 }
 
-// skip whitespace, count newlines
+// --- scanning subroutines ---
+
 void skipSpaces(const string& src, int& i, int& line) {
     while (i < (int)src.size() && isSpaceChar(src[i])) {
         if (src[i] == '\n') line++;
@@ -249,8 +253,7 @@ bool isSingleOpChar(char c) {
            c == '.' || c == ':';
 }
 
-// main scanner loop, order of checks matters:
-// whitespace, comment, string, word, number, 2-char op, 1-char op, unknown
+// Walk the source once; check order: space, //, string, id, number, 2-char op, 1-char op
 void lexSource(const string& src, vector<string>& tokens) {
     int i = 0;
     int line = 1;
@@ -320,8 +323,6 @@ void lexSource(const string& src, vector<string>& tokens) {
     }
 }
 
-// reads sample_input.citu, writes tokens.txt, prints first few tokens
-// returns 1 if input is empty/missing
 int main() {
     string inputFile = "samples/sample_input.citu";
     string outputFile = "build/tokens.txt";

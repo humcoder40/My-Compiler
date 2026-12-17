@@ -1,7 +1,6 @@
-// Semantic analyzer for citu
-// Reads tokens.txt from the lexer (no parse tree, just the flat token list)
-// Pass 1 builds the symbol table, pass 2 does scope + type checks
-// Writes symbols / errors / report files
+// semantic.cpp — Phase 3: semantic analysis (token walk, no AST)
+// Reads build/tokens.txt; writes build/symbols.txt, build/semantic_errors.txt, build/semantic_report.txt
+// Pass 1 fills symbol table; pass 2 checks scope, types, dhancha members, medalo/poocho/dikhao
 
 #include <iostream>
 #include <fstream>
@@ -9,8 +8,7 @@
 #include <vector>
 using namespace std;
 
-// one row of the symbol table
-// scope = "global", a function name, or a struct name (for fields)
+// One symbol: var, array, function, or dhancha type; scope = global / function / struct
 struct SymbolEntry {
     string name;
     string dataType;
@@ -36,7 +34,8 @@ vector<Tok> toks;
 vector<string> errors;
 int pos = 0;
 
-// symbol entry makers
+// --- symbol table: build & lookup ---
+
 SymbolEntry makeEmptyEntry() {
     SymbolEntry e;
     e.name = "";
@@ -184,7 +183,8 @@ void addSymbol(SymbolEntry e) {
     symbolTable.push_back(e);
 }
 
-// printing
+// --- debug printing ---
+
 string boolToYesNo(bool v) {
     if (v) return "yes";
     return "no";
@@ -222,8 +222,8 @@ void addParamType(SymbolEntry& e, string t) {
     e.parameterTypes.push_back(t);
 }
 
-// token file reading
-// also strips \r because of windows line endings
+// --- read build/tokens.txt (same format as lexer) ---
+
 string trimSpaces(string s) {
     while (s.size() > 0 && (s[0] == ' ' || s[0] == '\t')) s.erase(0, 1);
     while (s.size() > 0 && (s[s.size() - 1] == ' ' || s[s.size() - 1] == '\t' || s[s.size() - 1] == '\r')) {
@@ -281,7 +281,8 @@ vector<Tok> readTokensFile(const string& path) {
     return result;
 }
 
-// token cursor helpers
+// --- token cursor ---
+
 bool atEnd() {
     return pos >= (int)toks.size();
 }
@@ -315,8 +316,8 @@ Tok eat() {
     return t;
 }
 
-// type checks
-// khali = void
+// --- types & dhancha (struct) members ---
+
 bool isTypeTok(const string& t) {
     if (t == "KEYWORD_INT") return true;
     if (t == "KEYWORD_FLOAT") return true;
@@ -385,8 +386,8 @@ int stringToInt(const string& s) {
     return n;
 }
 
-// pass 1 helpers
-// called after the ( of a function, params become locals of that function
+// --- pass 1: symbol table from tokens ---
+
 void collectParamsInto(SymbolEntry& fn) {
     while (!atEnd() && cur().type != "PUNCT_RPAREN") {
         if (isTypeTok(cur().type)) {
@@ -559,8 +560,8 @@ void fillSymbolTableFromTokens() {
     }
 }
 
-// pass 2 helpers
-// true if the identifier at i is a name being declared (not a use)
+// --- pass 2: scope & type checks ---
+
 bool isDeclNamePosition(int i) {
     if (i <= 0) return false;
     string prev = toks[i - 1].type;
@@ -862,8 +863,8 @@ void runScopeAndTypeChecks() {
     }
 }
 
-// output files
-// one symbol per line: name | type | scope | kind
+// --- write build/symbols.txt, semantic_errors.txt, semantic_report.txt ---
+
 void writeSymbolsFile(const string& path) {
     ofstream fout(path.c_str());
     if (!fout.is_open()) {
