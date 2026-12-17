@@ -5,7 +5,10 @@ import tkinter as tk
 from tkinter import font as tkfont
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
-SAMPLE = os.path.join(ROOT, "sample_input.citu")
+SRC_DIR = os.path.join(ROOT, "src")
+BUILD_DIR = os.path.join(ROOT, "build")
+SAMPLES_DIR = os.path.join(ROOT, "samples")
+SAMPLE = os.path.join(SAMPLES_DIR, "sample_input.citu")
 MINGW_BIN = r"C:\Users\Asus\AppData\Local\Microsoft\WinGet\Packages\BrechtSanders.WinLibs.POSIX.UCRT_Microsoft.Winget.Source_8wekyb3d8bbwe\mingw64\bin"
 
 BG = "#DDE5EC"
@@ -74,15 +77,22 @@ def run_cmd(cmd, stdin_text=None):
     )
 
 
+def ensure_build_dir():
+    os.makedirs(BUILD_DIR, exist_ok=True)
+    os.makedirs(SAMPLES_DIR, exist_ok=True)
+
+
 def ensure_tool(exe_name, cpp_name, log):
-    exe_path = os.path.join(ROOT, exe_name)
+    ensure_build_dir()
+    exe_path = os.path.join(BUILD_DIR, exe_name)
     if os.path.isfile(exe_path):
         return True
     gpp = os.path.join(MINGW_BIN, "g++.exe")
     if not os.path.isfile(gpp):
         gpp = "g++"
+    cpp_path = os.path.join(SRC_DIR, cpp_name)
     log("building " + exe_name + "...\n")
-    r = run_cmd([gpp, "-o", exe_name, cpp_name])
+    r = run_cmd([gpp, "-o", exe_path, cpp_path])
     if r.returncode != 0:
         log((r.stdout or "") + (r.stderr or ""))
         return False
@@ -240,7 +250,7 @@ class CituUi:
         foot.pack_propagate(False)
         self.status = tk.Label(
             foot,
-            text="ready  ·  paste a sample from sample_codes.txt then hit Run",
+            text="ready  ·  paste a sample from samples/sample_codes.txt then hit Run",
             bg=SURFACE,
             fg=INK,
             font=self.font_status,
@@ -282,9 +292,10 @@ class CituUi:
     def run_pipeline(self, code, stdin_text):
         ok = False
         try:
+            ensure_build_dir()
             with open(SAMPLE, "w", encoding="utf-8", newline="\n") as f:
                 f.write(code.replace("\r\n", "\n"))
-            self.log("saved sample_input.citu\n")
+            self.log("saved samples/sample_input.citu\n")
 
             for exe_name, cpp_name in STEPS:
                 if not ensure_tool(exe_name, cpp_name, self.log):
@@ -294,7 +305,7 @@ class CituUi:
             for exe_name, _cpp in STEPS:
                 self.set_status("running " + exe_name + "...")
                 self.log("\n--- " + exe_name + " ---\n")
-                r = run_cmd([os.path.join(ROOT, exe_name)])
+                r = run_cmd([os.path.join(BUILD_DIR, exe_name)])
                 self.log(r.stdout or "")
                 if r.stderr:
                     self.log(r.stderr)
@@ -302,9 +313,9 @@ class CituUi:
                     self.log("FAILED " + exe_name + " (code " + str(r.returncode) + ")\n")
                     return
 
-            prog = os.path.join(ROOT, "program.exe")
+            prog = os.path.join(BUILD_DIR, "program.exe")
             if not os.path.isfile(prog):
-                self.log("program.exe missing after exe_gen\n")
+                self.log("build/program.exe missing after exe_gen\n")
                 return
 
             self.set_status("running program.exe...")

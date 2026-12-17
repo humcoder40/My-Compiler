@@ -560,8 +560,8 @@ void printQuadCountSummary(int beforeCount, int afterCount) {
 // returns 1 if no input so citu menu knows it failed
 int main() {
     // files for this stage
-    string inputFile = "ir.txt";
-    string outputFile = "ir_opt.txt";
+    string inputFile = "build/ir.txt";
+    string outputFile = "build/ir_opt.txt";
     int beforeCount = 0;
     int afterCount = 0;
 

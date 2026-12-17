@@ -513,7 +513,7 @@ void writeOutAsm(const string& path) {
     }
 
     fout << "# citu generated x86-64 assembly (from ir_opt.txt)\n";
-    fout << "# assemble+link: gcc out.s -o program.exe\n\n";
+    fout << "# assemble+link: gcc build/out.s -o build/program.exe\n\n";
 
     // read-only data: format strings + print literals
     fout << "    .section .rdata,\"dr\"\n";
@@ -607,29 +607,29 @@ int assembleAndLink(const string& asmFile, const string& exeFile) {
 
 // step 3: run exe with demo input so scanf doesnt hang
 int runExeDemo(const string& exeFile) {
-    ofstream fin("demo_input.txt");
+    ofstream fin("build/demo_input.txt");
     if (!fin.is_open()) {
-        cout << "cant write demo_input.txt" << endl;
+        cout << "cant write build/demo_input.txt" << endl;
         return 0;
     }
     fin << "10\n";
     fin << "20\n";
     fin.close();
 
-    string cmd = quoteIfNeeded(exeFile);
-    cmd = cmd + " < demo_input.txt";
+    // backslashes: MinGW system()/cmd treats "build/foo" badly with redirects
+    string cmd = "build\\program.exe < build\\demo_input.txt";
     cout << "running demo: " << cmd << endl;
     int code = system(cmd.c_str());
     cout << "demo exit code " << code << endl;
-    remove("demo_input.txt");
+    remove("build/demo_input.txt");
     return 1;
 }
 
 // ir_opt -> out.s -> program.exe -> demo run
 int main() {
-    string inputFile = "ir_opt.txt";
-    string outputFile = "out.s";
-    string exeFile = "program.exe";
+    string inputFile = "build/ir_opt.txt";
+    string outputFile = "build/out.s";
+    string exeFile = "build/program.exe";
 
     printPhaseBanner();
     if (loadIrOrFail(inputFile) == 0) {

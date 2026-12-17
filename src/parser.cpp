@@ -678,8 +678,8 @@ Node parseProgram() {
 
 // reads tokens.txt, parses, writes tree.json (returns 1 if no tokens)
 int main() {
-    string inputFile = "tokens.txt";
-    string outputFile = "tree.json";
+    string inputFile = "build/tokens.txt";
+    string outputFile = "build/tree.json";
 
     cout << "Citu Parser" << endl;
     cout << "reading: " << inputFile << endl;

@@ -1,12 +1,23 @@
 // citu.cpp - menu driver for the citu compiler
 // doesnt compile anything itself, just builds and runs the stage exes in order
 // lexer -> parser -> semantic -> codegen -> optimize -> exe_gen
+// layout: src/ = code, samples/ = .citu inputs, build/ = tools + outputs
 
 #include <iostream>
 #include <fstream>
 #include <string>
 #include <cstdlib>
+#ifdef _WIN32
+#include <direct.h>
+#else
+#include <sys/stat.h>
+#endif
 using namespace std;
+
+// use backslashes for Windows system() / cmd.exe (forward slash breaks: 'build' is not recognized)
+const string SRC_DIR = "src\\";
+const string BUILD_DIR = "build\\";
+const string SAMPLE_FILE = "samples\\sample_input.citu";
 
 // find g++ (winlibs path first, else from PATH)
 string gppPath() {
@@ -19,13 +30,11 @@ string gppPath() {
     return "g++";
 }
 
-// wrap path in quotes if it has spaces
 string quotePath(const string& s) {
     if (s.find(' ') == string::npos) return s;
     return "\"" + s + "\"";
 }
 
-// 1 if file can be opened
 int fileExists(const string& path) {
     ifstream fin(path.c_str());
     if (!fin.is_open()) return 0;
@@ -33,14 +42,25 @@ int fileExists(const string& path) {
     return 1;
 }
 
-// run one stage exe, stops pipeline if it fails
+// make sure build/ exists (tools write outputs there)
+void ensureBuildDir() {
+#ifdef _WIN32
+    _mkdir("build");
+#else
+    mkdir("build", 0755);
+#endif
+}
+
 int runTool(const string& exeName) {
-    if (!fileExists(exeName)) {
-        cout << "missing " << exeName << " (build tools first)" << endl;
+    string path = BUILD_DIR + exeName;
+    if (!fileExists(path)) {
+        cout << "missing " << path << " (build tools first)" << endl;
         return 0;
     }
-    cout << endl << ">>> " << exeName << endl;
-    int code = system(exeName.c_str());
+    cout << endl << ">>> " << path << endl;
+    // always quote so cmd.exe does not treat build/foo.exe "/" as a switch
+    string cmd = "\"" + path + "\"";
+    int code = system(cmd.c_str());
     if (code != 0) {
         cout << exeName << " failed code " << code << endl;
         return 0;
@@ -48,11 +68,14 @@ int runTool(const string& exeName) {
     return 1;
 }
 
-// compile one stage cpp into its exe
+// compile one stage: src/foo.cpp -> build/foo.exe
 int buildOneTool(const string& cppName, const string& exeName) {
+    ensureBuildDir();
     string gpp = gppPath();
-    string cmd = quotePath(gpp) + " -o " + exeName + " " + cppName;
-    cout << "building " << exeName << " ..." << endl;
+    string cppPath = SRC_DIR + cppName;
+    string exePath = BUILD_DIR + exeName;
+    string cmd = quotePath(gpp) + " -o " + quotePath(exePath) + " " + quotePath(cppPath);
+    cout << "building " << exePath << " ..." << endl;
     int code = system(cmd.c_str());
     if (code != 0) {
         cout << "build failed: " << exeName << endl;
@@ -61,7 +84,6 @@ int buildOneTool(const string& cppName, const string& exeName) {
     return 1;
 }
 
-// build all 6 tools, stop at first failure
 int buildAllTools() {
     if (!buildOneTool("lexer.cpp", "lexer.exe")) return 0;
     if (!buildOneTool("parser.cpp", "parser.exe")) return 0;
@@ -69,30 +91,30 @@ int buildAllTools() {
     if (!buildOneTool("codegen.cpp", "codegen.exe")) return 0;
     if (!buildOneTool("optimize.cpp", "optimize.exe")) return 0;
     if (!buildOneTool("exe_gen.cpp", "exe_gen.exe")) return 0;
-    cout << "all tools ready" << endl;
+    cout << "all tools ready in build/" << endl;
     return 1;
 }
 
-// build tools only if some exe is missing
 int ensureTools() {
-    if (fileExists("lexer.exe") && fileExists("parser.exe") && fileExists("semantic.exe")
-        && fileExists("codegen.exe") && fileExists("optimize.exe") && fileExists("exe_gen.exe")) {
+    if (fileExists(BUILD_DIR + "lexer.exe") && fileExists(BUILD_DIR + "parser.exe")
+        && fileExists(BUILD_DIR + "semantic.exe") && fileExists(BUILD_DIR + "codegen.exe")
+        && fileExists(BUILD_DIR + "optimize.exe") && fileExists(BUILD_DIR + "exe_gen.exe")) {
         return 1;
     }
     cout << "some tools missing, building..." << endl;
     return buildAllTools();
 }
 
-// copy user file to sample_input.citu (lexer reads that name)
+// copy user file to samples/sample_input.citu (lexer reads that name)
 int copyFileToSample(const string& src) {
     ifstream fin(src.c_str());
     if (!fin.is_open()) {
         cout << "cant open " << src << endl;
         return 0;
     }
-    ofstream fout("sample_input.citu");
+    ofstream fout(SAMPLE_FILE.c_str());
     if (!fout.is_open()) {
-        cout << "cant write sample_input.citu" << endl;
+        cout << "cant write " << SAMPLE_FILE << endl;
         return 0;
     }
     string line;
@@ -101,13 +123,12 @@ int copyFileToSample(const string& src) {
     }
     fin.close();
     fout.close();
-    cout << "using source: " << src << " -> sample_input.citu" << endl;
+    cout << "using source: " << src << " -> " << SAMPLE_FILE << endl;
     return 1;
 }
 
-// lexer -> parser -> semantic -> codegen -> optimize -> exe_gen
 int runFullPipeline() {
-    // make sure all stage exes exist first
+    ensureBuildDir();
     if (!ensureTools()) return 0;
     if (!runTool("lexer.exe")) return 0;
     if (!runTool("parser.exe")) return 0;
@@ -115,18 +136,16 @@ int runFullPipeline() {
     if (!runTool("codegen.exe")) return 0;
     if (!runTool("optimize.exe")) return 0;
     if (!runTool("exe_gen.exe")) return 0;
-    cout << endl << "pipeline done. program.exe is ready." << endl;
+    cout << endl << "pipeline done. build/program.exe is ready." << endl;
     return 1;
 }
 
-// wait so the menu output stays visible
 void pauseEnter() {
     cout << endl << "press Enter...";
     string junk;
     getline(cin, junk);
 }
 
-// title box at startup
 void showBanner() {
     cout << endl;
     cout << "========================================" << endl;
@@ -134,29 +153,28 @@ void showBanner() {
     cout << "========================================" << endl;
     cout << "  lex -> parse -> semantic -> ir" << endl;
     cout << "       -> optimize -> exe" << endl;
+    cout << "  src/  samples/  build/" << endl;
     cout << "========================================" << endl;
 }
 
-// print the options
 void showMenu() {
     cout << endl;
-    cout << "1) Compile sample_input.citu (full pipeline)" << endl;
+    cout << "1) Compile samples/sample_input.citu (full pipeline)" << endl;
     cout << "2) Compile another .citu file" << endl;
-    cout << "3) Run program.exe" << endl;
+    cout << "3) Run build/program.exe" << endl;
     cout << "4) Rebuild all compiler tools" << endl;
     cout << "5) Show current sample_input.citu" << endl;
     cout << "0) Exit" << endl;
     cout << endl << "choice: ";
 }
 
-// print sample_input.citu to console
 void showSample() {
-    ifstream fin("sample_input.citu");
+    ifstream fin(SAMPLE_FILE.c_str());
     if (!fin.is_open()) {
-        cout << "no sample_input.citu yet" << endl;
+        cout << "no " << SAMPLE_FILE << " yet" << endl;
         return;
     }
-    cout << endl << "---- sample_input.citu ----" << endl;
+    cout << endl << "---- " << SAMPLE_FILE << " ----" << endl;
     string line;
     while (getline(fin, line)) {
         cout << line << endl;
@@ -165,26 +183,26 @@ void showSample() {
     cout << "--------------------------" << endl;
 }
 
-// run the compiled program.exe
 void runProgram() {
-    if (!fileExists("program.exe")) {
-        cout << "no program.exe - compile first (option 1 or 2)" << endl;
+    string exePath = BUILD_DIR + "program.exe";
+    if (!fileExists(exePath)) {
+        cout << "no build/program.exe - compile first (option 1 or 2)" << endl;
         return;
     }
-    cout << endl << "running program.exe (type inputs if asked)" << endl;
+    cout << endl << "running " << exePath << " (type inputs if asked)" << endl;
     cout << "----------------------------------------" << endl;
-    system("program.exe");
+    string cmd = "\"" + exePath + "\"";
+    system(cmd.c_str());
     cout << "----------------------------------------" << endl;
 }
 
-// menu loop
 int main() {
     string choice;
     string path;
 
+    ensureBuildDir();
     showBanner();
 
-    // keep showing menu until user exits
     while (1) {
         showMenu();
         if (!getline(cin, choice)) break;
@@ -194,13 +212,12 @@ int main() {
             cout << "bye" << endl;
             break;
         } else if (choice == "1") {
-            if (!fileExists("sample_input.citu")) {
-                cout << "sample_input.citu missing" << endl;
+            if (!fileExists(SAMPLE_FILE)) {
+                cout << SAMPLE_FILE << " missing" << endl;
             } else {
                 runFullPipeline();
             }
             pauseEnter();
-        // option 2 asks for a path and copies it first
         } else if (choice == "2") {
             cout << "path to .citu file: ";
             if (!getline(cin, path)) break;

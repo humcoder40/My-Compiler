@@ -323,8 +323,8 @@ void lexSource(const string& src, vector<string>& tokens) {
 // reads sample_input.citu, writes tokens.txt, prints first few tokens
 // returns 1 if input is empty/missing
 int main() {
-    string inputFile = "sample_input.citu";
-    string outputFile = "tokens.txt";
+    string inputFile = "samples/sample_input.citu";
+    string outputFile = "build/tokens.txt";
 
     cout << "Citu Lexer" << endl;
     cout << "reading: " << inputFile << endl;

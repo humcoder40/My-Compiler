@@ -662,8 +662,8 @@ void generateFromTokens() {
 }
 
 int main() {
-    string inputFile = "tokens.txt";
-    string outputFile = "ir.txt";
+    string inputFile = "build/tokens.txt";
+    string outputFile = "build/ir.txt";
 
     cout << "Citu Code Gen 1 - commit 5" << endl;
     cout << "reading: " << inputFile << endl;

@@ -915,10 +915,10 @@ void printFinalReport() {
 }
 
 int main() {
-    string inputFile = "tokens.txt";
-    string outputFile = "symbols.txt";
-    string errFile = "semantic_errors.txt";
-    string reportFile = "semantic_report.txt";
+    string inputFile = "build/tokens.txt";
+    string outputFile = "build/symbols.txt";
+    string errFile = "build/semantic_errors.txt";
+    string reportFile = "build/semantic_report.txt";
 
     cout << "Citu Semantic Analyzer - commit 4" << endl;
     cout << "dhancha members + final report" << endl;

@@ -54,14 +54,30 @@ What this does:
 - adds them  
 - prints the sum  
 
-If you want more examples to copy-paste for demos, open `sample_codes.txt`.
+If you want more examples to copy-paste for demos, open `samples/sample_codes.txt`.
+
+---
+
+## Folder layout
+
+```
+Project/
+  src/          ← all compiler source (.cpp)
+  samples/      ← .citu programs + sample_codes.txt
+  build/        ← tools (.exe), program.exe, phase outputs
+  Documents/    ← report / slides helpers
+  ui.py
+  run_citu.bat
+  run_ui.bat
+  README.md
+```
 
 ---
 
 ## How the compiler works (big picture)
 
 A compiler doesn’t do everything in one giant step.  
-We broke ours into **phases**. Each phase has its own `.cpp` file.
+We broke ours into **phases**. Each phase has its own `.cpp` file under `src/`.
 
 Think of it like a factory line:
 
@@ -75,44 +91,44 @@ Your Citu code (.citu)
         |  5) Optimize  -> cleans IR (faster/smaller, same meaning)
         |  6) Exe Gen   -> IR to assembly (.s), then assemble+link to .exe
         v
-   program.exe  (you can run this)
+   build/program.exe  (you can run this)
 ```
 
 ### What each phase means in plain English
 
-**1. Lexer (`lexer.cpp`)**  
+**1. Lexer (`src/lexer.cpp`)**  
 Reads the file letter by letter and cuts it into “words” (tokens).  
-Example outputs go into `tokens.txt`.
+Example outputs go into `build/tokens.txt`.
 
-**2. Parser (`parser.cpp`)**  
+**2. Parser (`src/parser.cpp`)**  
 Checks if those tokens form valid program structure.  
-Builds a tree of the program (`tree.json`).
+Builds a tree of the program (`build/tree.json`).
 
-**3. Semantic analyzer (`semantic.cpp`)**  
+**3. Semantic analyzer (`src/semantic.cpp`)**  
 Asks: does this program make sense?  
 - Is this variable declared?  
 - Did we declare it twice?  
 - Are types okay?  
-Writes symbol info / errors.
+Writes symbol info / errors under `build/`.
 
-**4. Code generator (`codegen.cpp`)**  
+**4. Code generator (`src/codegen.cpp`)**  
 Turns the program into simple intermediate instructions (TAC / quads).  
-This is not final machine code yet. Output: `ir.txt`.
+This is not final machine code yet. Output: `build/ir.txt`.
 
-**5. Optimizer (`optimize.cpp`)**  
+**5. Optimizer (`src/optimize.cpp`)**  
 Improves that IR a little:  
 - constant folding (`10+20` → `30`)  
 - remove unused temps  
 - small cleanups like `x+0`  
-Same program behavior. Output: `ir_opt.txt`.
+Same program behavior. Output: `build/ir_opt.txt`.
 
-**6. Exe generator (`exe_gen.cpp`)**  
-Reads optimized IR, writes **x86-64 assembly** (`out.s`), then uses `gcc` to assemble + link into `program.exe`.  
+**6. Exe generator (`src/exe_gen.cpp`)**  
+Reads optimized IR, writes **x86-64 assembly** (`build/out.s`), then uses `gcc` to assemble + link into `build/program.exe`.  
 (I/O still uses `printf`/`scanf` from the C library; the program logic itself is our assembly — not a C transpile.)
 
 We also made:
 
-- `citu.cpp` → terminal menu to run everything easily  
+- `src/citu.cpp` → terminal menu to run everything easily  
 - `ui.py` → simple GUI (paste code → Run → see output)
 
 ---
@@ -132,18 +148,19 @@ If `g++` is missing, install WinLibs/MinGW and add its `bin` folder to PATH.
 Open terminal in this project folder and run:
 
 ```bat
-g++ -o lexer.exe lexer.cpp
-g++ -o parser.exe parser.cpp
-g++ -o semantic.exe semantic.cpp
-g++ -o codegen.exe codegen.cpp
-g++ -o optimize.exe optimize.cpp
-g++ -o exe_gen.exe exe_gen.cpp
-g++ -o citu.exe citu.cpp
+mkdir build
+g++ -o build\lexer.exe src\lexer.cpp
+g++ -o build\parser.exe src\parser.cpp
+g++ -o build\semantic.exe src\semantic.cpp
+g++ -o build\codegen.exe src\codegen.cpp
+g++ -o build\optimize.exe src\optimize.cpp
+g++ -o build\exe_gen.exe src\exe_gen.cpp
+g++ -o build\citu.exe src\citu.cpp
 ```
 
-Or just open `citu.exe` / `run_citu.bat` and choose option **4** (rebuild all tools).
+Or just double-click `run_citu.bat` and choose option **4** (rebuild all tools).
 
-Note: `.exe` files are ignored by git. Everyone builds them on their own PC.
+Note: everything under `build/` is ignored by git. Everyone builds on their own PC.
 
 ---
 
@@ -152,13 +169,13 @@ Note: `.exe` files are ignored by git. Everyone builds them on their own PC.
 ### Easiest: terminal menu
 
 1. Double-click `run_citu.bat`  
-   (or run `citu.exe`)  
+   (or run `build\citu.exe`)  
 2. You’ll see a menu like:
 
 ```
-1) Compile sample_input.citu (full pipeline)
+1) Compile samples/sample_input.citu (full pipeline)
 2) Compile another .citu file
-3) Run program.exe
+3) Run build/program.exe
 4) Rebuild all compiler tools
 5) Show current sample_input.citu
 0) Exit
@@ -174,17 +191,17 @@ That’s the normal student demo flow.
 
 ### Manual way (one tool at a time)
 
-1. Put your code in `sample_input.citu`  
-2. Run these in order:
+1. Put your code in `samples/sample_input.citu`  
+2. Run these in order (from the project root):
 
 ```bat
-lexer.exe
-parser.exe
-semantic.exe
-codegen.exe
-optimize.exe
-exe_gen.exe
-program.exe
+build\lexer.exe
+build\parser.exe
+build\semantic.exe
+build\codegen.exe
+build\optimize.exe
+build\exe_gen.exe
+build\program.exe
 ```
 
 This is useful when you want to show each phase separately in viva.
@@ -210,54 +227,60 @@ Then:
 
 ## Project files (what matters)
 
-### Compiler source (learn these)
+### Compiler source (`src/`)
 
 | File | Job |
 |------|-----|
-| `lexer.cpp` | tokens |
-| `parser.cpp` | parse tree |
-| `semantic.cpp` | meaning checks |
-| `codegen.cpp` | IR |
-| `optimize.cpp` | optimize IR |
-| `exe_gen.cpp` | make exe |
-| `citu.cpp` | menu / driver |
+| `src/lexer.cpp` | tokens |
+| `src/parser.cpp` | parse tree |
+| `src/semantic.cpp` | meaning checks |
+| `src/codegen.cpp` | IR |
+| `src/optimize.cpp` | optimize IR |
+| `src/exe_gen.cpp` | assembly + exe |
+| `src/citu.cpp` | menu / driver |
+
+### Samples (`samples/`)
+
+| File | Job |
+|------|-----|
+| `samples/sample_input.citu` | default program being compiled |
+| `samples/sample_codes.txt` | more sample programs for demos |
 
 ### Helpful extras
 
 | File | Job |
 |------|-----|
-| `sample_input.citu` | default program being compiled |
-| `sample_codes.txt` | more sample programs for demos |
 | `ui.py` | GUI runner |
 | `run_citu.bat` | open terminal compiler |
 | `run_ui.bat` | open GUI |
 
-### Generated files (don’t stress these)
+### Generated files (`build/`)
 
-These are created automatically when you run the compiler:
+Created automatically when you run the compiler:
 
-- `tokens.txt`  
-- `tree.json`  
-- `symbols.txt`  
-- `ir.txt`  
-- `ir_opt.txt`  
-- `out.s`  
-- `program.exe`  
+- `build/tokens.txt`  
+- `build/tree.json`  
+- `build/symbols.txt`  
+- `build/ir.txt`  
+- `build/ir_opt.txt`  
+- `build/out.s`  
+- `build/program.exe`  
 
-They’re useful for showing “look, this phase produced this file,” but we don’t need to hand-write them.
+Useful for viva (“this phase produced this file”), but you don’t hand-write them.
 
 ---
 
 ## Good demo for class / viva
 
-1. Open `sample_codes.txt` and copy a simple sample  
-2. Paste into `sample_input.citu` (or UI)  
-3. Run full compile (`citu.exe` → option 1)  
+1. Open `samples/sample_codes.txt` and copy a simple sample  
+2. Paste into `samples/sample_input.citu` (or UI)  
+3. Run full compile (`run_citu.bat` → option 1)  
 4. Show a few outputs:
-   - `tokens.txt` (lexer worked)  
-   - `ir.txt` (codegen worked)  
-   - `ir_opt.txt` (optimizer worked)  
-5. Run `program.exe` with `10` and `20`  
+   - `build/tokens.txt` (lexer worked)  
+   - `build/ir.txt` (codegen worked)  
+   - `build/ir_opt.txt` (optimizer worked)  
+   - `build/out.s` (assembly backend)  
+5. Run `build/program.exe` with `10` and `20`  
 6. It should print something like **Total sum is: 30**
 
 If someone asks what optimization is:  
@@ -270,14 +293,14 @@ If someone asks what optimization is:
 **`g++` not found**  
 Install MinGW/WinLibs and fix PATH, then rebuild.
 
-**`program.exe` missing**  
-You didn’t finish the pipeline. Run option 1 in `citu.exe` first.
+**`build/program.exe` missing**  
+You didn’t finish the pipeline. Run option 1 in `run_citu.bat` first.
 
 **Semantic errors**  
 Your Citu code has undeclared variables / bad types. Fix the source and compile again.
 
 **UI opens but no output**  
-Make sure you clicked **Run**, and Python can find the `.exe` tools in this folder.
+Make sure you clicked **Run**, and Python can find the `.exe` tools in `build/`.
 
 ---
 
