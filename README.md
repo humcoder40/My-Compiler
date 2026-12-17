@@ -73,7 +73,7 @@ Your Citu code (.citu)
         |  3) Semantic  -> checks meaning (types, declarations)
         |  4) CodeGen   -> makes intermediate code (IR)
         |  5) Optimize  -> cleans IR (faster/smaller, same meaning)
-        |  6) Exe Gen   -> makes real C, then links to .exe
+        |  6) Exe Gen   -> IR to assembly (.s), then assemble+link to .exe
         v
    program.exe  (you can run this)
 ```
@@ -107,7 +107,8 @@ Improves that IR a little:
 Same program behavior. Output: `ir_opt.txt`.
 
 **6. Exe generator (`exe_gen.cpp`)**  
-Reads optimized IR, writes normal C code (`out.c`), then uses `g++` to build `program.exe`.
+Reads optimized IR, writes **x86-64 assembly** (`out.s`), then uses `gcc` to assemble + link into `program.exe`.  
+(I/O still uses `printf`/`scanf` from the C library; the program logic itself is our assembly — not a C transpile.)
 
 We also made:
 
@@ -240,7 +241,7 @@ These are created automatically when you run the compiler:
 - `symbols.txt`  
 - `ir.txt`  
 - `ir_opt.txt`  
-- `out.c`  
+- `out.s`  
 - `program.exe`  
 
 They’re useful for showing “look, this phase produced this file,” but we don’t need to hand-write them.

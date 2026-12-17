@@ -26,6 +26,7 @@ semantic_errors.txt
 semantic_report.txt
 ir.txt
 ir_opt.txt
+out.s
 out.c
 demo_input.txt
 

@@ -1,6 +1,7 @@
-// exe_gen.cpp - last stage of citu
-// reads ir_opt.txt, writes out.c, compiles it with g++ to program.exe
-// then runs it once with demo inputs
+// exe_gen.cpp - last stage of citu (native backend)
+// reads ir_opt.txt, writes x86-64 assembly out.s, then assembles+links to program.exe
+// printf/scanf come from the C library; the program body itself is our assembly
+// then runs once with demo inputs
 
 #include <iostream>
 #include <fstream>
@@ -28,7 +29,6 @@ Quad makeQuad(string op, string arg1, string arg2, string result) {
     return q;
 }
 
-// quad list helpers (same as optimize.cpp)
 void clearQuads() {
     quads.clear();
 }
@@ -41,7 +41,6 @@ void addQuad(Quad q) {
     quads.push_back(q);
 }
 
-// trim spaces/tabs/\r from both ends
 string trimSpaces(string s) {
     while (s.size() > 0 && (s[0] == ' ' || s[0] == '\t')) s.erase(0, 1);
     while (s.size() > 0 && (s[s.size() - 1] == ' ' || s[s.size() - 1] == '\t' || s[s.size() - 1] == '\r')) {
@@ -50,7 +49,6 @@ string trimSpaces(string s) {
     return s;
 }
 
-// quad -> "(op, a, b, res)" text
 string quadToLine(const Quad& q) {
     string s = "(";
     s = s + q.op;
@@ -64,8 +62,7 @@ string quadToLine(const Quad& q) {
     return s;
 }
 
-// parse one quad line
-// tracks quotes so a comma inside a print string doesnt split it
+// parse one quad line (commas inside print strings are kept)
 bool parseQuadLine(const string& line, Quad& out) {
     if (line.size() < 5) return false;
     if (line[0] != '(') return false;
@@ -97,7 +94,6 @@ bool parseQuadLine(const string& line, Quad& out) {
     return true;
 }
 
-// read ir_opt file
 vector<Quad> readIrFile(const string& path) {
     vector<Quad> result;
     ifstream fin(path.c_str());
@@ -118,7 +114,6 @@ vector<Quad> readIrFile(const string& path) {
     return result;
 }
 
-// debug print of all quads
 void printAllQuads(const vector<Quad>& list) {
     cout << "=== quads (" << list.size() << ") ===" << endl;
     for (int i = 0; i < (int)list.size(); i++) {
@@ -126,7 +121,6 @@ void printAllQuads(const vector<Quad>& list) {
     }
 }
 
-// ir_opt.txt -> global quads
 void loadQuadsFromIr(const string& path) {
     clearQuads();
     vector<Quad> loaded = readIrFile(path);
@@ -135,12 +129,10 @@ void loadQuadsFromIr(const string& path) {
     }
 }
 
-// stage title
 void printPhaseBanner() {
-    cout << "Citu Exe Gen - commit 7" << endl;
+    cout << "Citu Exe Gen (native asm) - commit 7" << endl;
 }
 
-// 0 if empty (optimize not run?)
 int loadIrOrFail(const string& inputFile) {
     cout << "reading: " << inputFile << endl;
     loadQuadsFromIr(inputFile);
@@ -151,12 +143,10 @@ int loadIrOrFail(const string& inputFile) {
     return 1;
 }
 
-// char / name checks used when making c code
 bool isDigitChar(char c) {
     return c >= '0' && c <= '9';
 }
 
-// constant or variable?
 bool isNumberString(const string& s) {
     if (s.size() == 0) return false;
     int i = 0;
@@ -174,7 +164,6 @@ bool isNumberString(const string& s) {
     return true;
 }
 
-// true if operand is a quoted string
 bool isStringLiteral(const string& s) {
     if (s.size() < 2) return false;
     if (s[0] != '"') return false;
@@ -182,7 +171,6 @@ bool isStringLiteral(const string& s) {
     return true;
 }
 
-// stuff we dont declare as c vars (_, numbers, strings)
 bool isIgnoredName(const string& s) {
     if (s.size() == 0) return true;
     if (s == "_") return true;
@@ -191,7 +179,6 @@ bool isIgnoredName(const string& s) {
     return false;
 }
 
-// avoid declaring a variable twice
 bool nameAlreadyInList(const vector<string>& names, const string& name) {
     for (int i = 0; i < (int)names.size(); i++) {
         if (names[i] == name) return true;
@@ -199,28 +186,42 @@ bool nameAlreadyInList(const vector<string>& names, const string& name) {
     return false;
 }
 
-// add name to list if its a real variable
 void maybeAddName(vector<string>& names, const string& name) {
     if (isIgnoredName(name)) return;
     if (nameAlreadyInList(names, name)) return;
     names.push_back(name);
 }
 
-// dots -> underscores so its a valid c name
-string sanitizeCName(const string& name) {
-    string out = "";
+// asm-safe symbol: dots -> underscores, prefix v_ so names never clash with registers
+string sanitizeAsmName(const string& name) {
+    string out = "v_";
     for (int i = 0; i < (int)name.size(); i++) {
         char c = name[i];
-        if (c == '.') {
-            out = out + "_";
-        } else {
+        if (c == '.') out = out + "_";
+        else if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_') {
             out = out + c;
+        } else {
+            out = out + "_";
         }
     }
     return out;
 }
 
-// labels look like L1, L2 - dont declare them as ints
+// IR labels stay as L1, L2, ...
+string sanitizeLabelName(const string& s) {
+    string out = "";
+    for (int i = 0; i < (int)s.size(); i++) {
+        char c = s[i];
+        if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_') {
+            out = out + c;
+        } else {
+            out = out + "_";
+        }
+    }
+    if (out.size() == 0) out = "Lunk";
+    return out;
+}
+
 bool looksLikeLabelName(const string& s) {
     if (s.size() < 2) return false;
     if (s[0] != 'L') return false;
@@ -230,7 +231,6 @@ bool looksLikeLabelName(const string& s) {
     return true;
 }
 
-// array name is always arg1 in array ops
 vector<string> collectArrayNames() {
     vector<string> names;
     for (int i = 0; i < (int)quads.size(); i++) {
@@ -242,7 +242,6 @@ vector<string> collectArrayNames() {
     return names;
 }
 
-// true if name was found as an array
 bool isArrayName(const vector<string>& arrays, const string& name) {
     for (int i = 0; i < (int)arrays.size(); i++) {
         if (arrays[i] == name) return true;
@@ -250,8 +249,6 @@ bool isArrayName(const vector<string>& arrays, const string& name) {
     return false;
 }
 
-// all vars + temps to declare at top of out.c
-// arrays and labels are removed, handled separately
 vector<string> collectVarNames() {
     vector<string> arrays = collectArrayNames();
     vector<string> names;
@@ -282,21 +279,26 @@ vector<string> collectVarNames() {
     return onlyVars;
 }
 
-// operand -> c text (filler becomes 0)
-string emitOperand(const string& s) {
-    if (isIgnoredName(s) && !isNumberString(s)) {
-        return "0";
+// unique string literals from print quads (keep the quotes)
+vector<string> collectStringLiterals() {
+    vector<string> list;
+    for (int i = 0; i < (int)quads.size(); i++) {
+        if (quads[i].op != "print") continue;
+        if (!isStringLiteral(quads[i].arg1)) continue;
+        if (!nameAlreadyInList(list, quads[i].arg1)) {
+            list.push_back(quads[i].arg1);
+        }
     }
-    if (isNumberString(s)) {
-        return s;
-    }
-    if (isStringLiteral(s)) {
-        return s;
-    }
-    return sanitizeCName(s);
+    return list;
 }
 
-// + - * /
+int findStringIndex(const vector<string>& strs, const string& s) {
+    for (int i = 0; i < (int)strs.size(); i++) {
+        if (strs[i] == s) return i;
+    }
+    return -1;
+}
+
 bool isArithOp(const string& op) {
     if (op == "+") return true;
     if (op == "-") return true;
@@ -305,7 +307,6 @@ bool isArithOp(const string& op) {
     return false;
 }
 
-// comparisons give 1 or 0 in c
 bool isCompareOp(const string& op) {
     if (op == "<") return true;
     if (op == ">") return true;
@@ -316,181 +317,295 @@ bool isCompareOp(const string& op) {
     return false;
 }
 
-// print -> printf
-string emitPrintLine(const Quad& q) {
-    if (isStringLiteral(q.arg1)) {
-        return "    printf(\"%s\\n\", " + q.arg1 + ");\n";
+// strip surrounding quotes for .ascii body, escape \ and "
+string asmStringBody(const string& quoted) {
+    string inner = quoted.substr(1, quoted.size() - 2);
+    string out = "";
+    for (int i = 0; i < (int)inner.size(); i++) {
+        char c = inner[i];
+        if (c == '\\') out = out + "\\\\";
+        else if (c == '"') out = out + "\\\"";
+        else out = out + c;
     }
-    string v = emitOperand(q.arg1);
-    return "    printf(\"%d\\n\", " + v + ");\n";
+    return out;
 }
 
-// input -> scanf
-string emitInputLine(const Quad& q) {
-    string v = emitOperand(q.result);
-    return "    scanf(\"%d\", &" + v + ");\n";
+// load operand into %eax (number or memory var)
+void emitLoadEax(ofstream& fout, const string& s) {
+    if (isNumberString(s)) {
+        fout << "    movl $" << s << ", %eax\n";
+    } else if (isIgnoredName(s)) {
+        fout << "    movl $0, %eax\n";
+    } else {
+        fout << "    movl " << sanitizeAsmName(s) << "(%rip), %eax\n";
+    }
 }
 
-// label -> c label
-string emitLabelLine(const Quad& q) {
-    return sanitizeCName(q.arg1) + ":\n";
+// load operand into %ecx
+void emitLoadEcx(ofstream& fout, const string& s) {
+    if (isNumberString(s)) {
+        fout << "    movl $" << s << ", %ecx\n";
+    } else if (isIgnoredName(s)) {
+        fout << "    movl $0, %ecx\n";
+    } else {
+        fout << "    movl " << sanitizeAsmName(s) << "(%rip), %ecx\n";
+    }
 }
 
-// goto -> c goto
-string emitGotoLine(const Quad& q) {
-    return "    goto " + sanitizeCName(q.arg1) + ";\n";
+void emitStoreEax(ofstream& fout, const string& dest) {
+    if (isIgnoredName(dest) || isNumberString(dest)) return;
+    fout << "    movl %eax, " << sanitizeAsmName(dest) << "(%rip)\n";
 }
 
-// ifFalse -> jump if cond is 0
-string emitIfFalseLine(const Quad& q) {
-    string cond = emitOperand(q.arg1);
-    string lab = sanitizeCName(q.result);
-    return "    if (!(" + cond + ")) goto " + lab + ";\n";
+// Windows x64: rcx, rdx, r8, r9 + 32-byte shadow space
+void emitCallPrintf(ofstream& fout) {
+    fout << "    call printf\n";
+}
+
+void emitCallScanf(ofstream& fout) {
+    fout << "    call scanf\n";
+}
+
+void emitPrintAsm(ofstream& fout, const Quad& q, const vector<string>& strs) {
+    if (isStringLiteral(q.arg1)) {
+        int idx = findStringIndex(strs, q.arg1);
+        fout << "    leaq fmt_str(%rip), %rcx\n";
+        fout << "    leaq str" << idx << "(%rip), %rdx\n";
+        emitCallPrintf(fout);
+        return;
+    }
+    emitLoadEax(fout, q.arg1);
+    fout << "    leaq fmt_int(%rip), %rcx\n";
+    fout << "    movl %eax, %edx\n";
+    emitCallPrintf(fout);
+}
+
+void emitInputAsm(ofstream& fout, const Quad& q) {
+    fout << "    leaq fmt_in(%rip), %rcx\n";
+    fout << "    leaq " << sanitizeAsmName(q.result) << "(%rip), %rdx\n";
+    emitCallScanf(fout);
+}
+
+void emitLabelAsm(ofstream& fout, const Quad& q) {
+    fout << sanitizeLabelName(q.arg1) << ":\n";
+}
+
+void emitGotoAsm(ofstream& fout, const Quad& q) {
+    fout << "    jmp " << sanitizeLabelName(q.arg1) << "\n";
+}
+
+void emitIfFalseAsm(ofstream& fout, const Quad& q) {
+    emitLoadEax(fout, q.arg1);
+    fout << "    testl %eax, %eax\n";
+    fout << "    je " << sanitizeLabelName(q.result) << "\n";
+}
+
+void emitAssignAsm(ofstream& fout, const Quad& q) {
+    emitLoadEax(fout, q.arg1);
+    emitStoreEax(fout, q.result);
+}
+
+void emitArithAsm(ofstream& fout, const Quad& q) {
+    emitLoadEax(fout, q.arg1);
+    emitLoadEcx(fout, q.arg2);
+    if (q.op == "+") {
+        fout << "    addl %ecx, %eax\n";
+    } else if (q.op == "-") {
+        fout << "    subl %ecx, %eax\n";
+    } else if (q.op == "*") {
+        fout << "    imull %ecx, %eax\n";
+    } else if (q.op == "/") {
+        // idiv uses edx:eax / ecx
+        fout << "    cltd\n";
+        fout << "    idivl %ecx\n";
+    }
+    emitStoreEax(fout, q.result);
+}
+
+// compare -> 0/1 in dest (setcc)
+void emitCompareAsm(ofstream& fout, const Quad& q) {
+    emitLoadEax(fout, q.arg1);
+    emitLoadEcx(fout, q.arg2);
+    fout << "    cmpl %ecx, %eax\n";
+    if (q.op == "<") fout << "    setl %al\n";
+    else if (q.op == ">") fout << "    setg %al\n";
+    else if (q.op == "<=") fout << "    setle %al\n";
+    else if (q.op == ">=") fout << "    setge %al\n";
+    else if (q.op == "==") fout << "    sete %al\n";
+    else if (q.op == "!=") fout << "    setne %al\n";
+    fout << "    movzbl %al, %eax\n";
+    emitStoreEax(fout, q.result);
 }
 
 // arr[idx] = val
-string emitArrayStoreLine(const Quad& q) {
-    string arr = emitOperand(q.arg1);
-    string idx = emitOperand(q.arg2);
-    string val = emitOperand(q.result);
-    return "    " + arr + "[" + idx + "] = " + val + ";\n";
+void emitArrayStoreAsm(ofstream& fout, const Quad& q) {
+    emitLoadEax(fout, q.arg2);
+    fout << "    movslq %eax, %rax\n";
+    fout << "    leaq " << sanitizeAsmName(q.arg1) << "(%rip), %rdx\n";
+    emitLoadEcx(fout, q.result);
+    fout << "    movl %ecx, (%rdx,%rax,4)\n";
 }
 
 // dest = arr[idx]
-string emitArrayLoadLine(const Quad& q) {
-    string arr = emitOperand(q.arg1);
-    string idx = emitOperand(q.arg2);
-    string dest = emitOperand(q.result);
-    return "    " + dest + " = " + arr + "[" + idx + "];\n";
+void emitArrayLoadAsm(ofstream& fout, const Quad& q) {
+    emitLoadEax(fout, q.arg2);
+    fout << "    movslq %eax, %rax\n";
+    fout << "    leaq " << sanitizeAsmName(q.arg1) << "(%rip), %rdx\n";
+    fout << "    movl (%rdx,%rax,4), %eax\n";
+    emitStoreEax(fout, q.result);
 }
 
-// one quad -> one c statement
-// unknown ops (nop) give empty string
-string emitOneQuadLine(const Quad& q) {
-    if (q.op == "=") {
-        string left = emitOperand(q.result);
-        string right = emitOperand(q.arg1);
-        return "    " + left + " = " + right + ";\n";
+void emitReturnAsm(ofstream& fout, const Quad& q) {
+    if (!isIgnoredName(q.arg1)) {
+        emitLoadEax(fout, q.arg1);
+    } else {
+        fout << "    movl $0, %eax\n";
     }
-    // + - * /
-    if (isArithOp(q.op)) {
-        string dest = emitOperand(q.result);
-        string a = emitOperand(q.arg1);
-        string b = emitOperand(q.arg2);
-        return "    " + dest + " = " + a + " " + q.op + " " + b + ";\n";
-    }
-    // comparisons
-    if (isCompareOp(q.op)) {
-        string dest = emitOperand(q.result);
-        string a = emitOperand(q.arg1);
-        string b = emitOperand(q.arg2);
-        return "    " + dest + " = (" + a + " " + q.op + " " + b + ") ? 1 : 0;\n";
-    }
-    // io, control flow and arrays
-    if (q.op == "print") {
-        return emitPrintLine(q);
-    }
-    if (q.op == "input") {
-        return emitInputLine(q);
-    }
-    if (q.op == "Label") {
-        return emitLabelLine(q);
-    }
-    if (q.op == "goto") {
-        return emitGotoLine(q);
-    }
-    if (q.op == "ifFalse") {
-        return emitIfFalseLine(q);
-    }
-    if (q.op == "[]=") {
-        return emitArrayStoreLine(q);
-    }
-    if (q.op == "=[]") {
-        return emitArrayLoadLine(q);
-    }
-    return "";
+    fout << "    leave\n";
+    fout << "    ret\n";
 }
 
-// write every quad as c inside main, returns how many lines
-int emitBodyLines(ofstream& fout) {
+int emitBodyAsm(ofstream& fout, const vector<string>& strs) {
     int emitted = 0;
     for (int i = 0; i < (int)quads.size(); i++) {
-        string line = emitOneQuadLine(quads[i]);
-        if (line.size() > 0) {
-            fout << line;
-            emitted = emitted + 1;
+        Quad q = quads[i];
+        fout << "    # " << quadToLine(q) << "\n";
+        if (q.op == "=") {
+            emitAssignAsm(fout, q);
+        } else if (isArithOp(q.op)) {
+            emitArithAsm(fout, q);
+        } else if (isCompareOp(q.op)) {
+            emitCompareAsm(fout, q);
+        } else if (q.op == "print") {
+            emitPrintAsm(fout, q, strs);
+        } else if (q.op == "input") {
+            emitInputAsm(fout, q);
+        } else if (q.op == "Label") {
+            emitLabelAsm(fout, q);
+        } else if (q.op == "goto") {
+            emitGotoAsm(fout, q);
+        } else if (q.op == "ifFalse") {
+            emitIfFalseAsm(fout, q);
+        } else if (q.op == "[]=") {
+            emitArrayStoreAsm(fout, q);
+        } else if (q.op == "=[]") {
+            emitArrayLoadAsm(fout, q);
+        } else if (q.op == "return") {
+            emitReturnAsm(fout, q);
+        } else {
+            continue;
         }
+        emitted = emitted + 1;
     }
     return emitted;
 }
 
-// step 1: ir -> out.c
-// globals, arrays are int[100], then main
-void writeOutC(const string& path) {
+// step 1: ir -> out.s (x86-64 AT&T, Windows MinGW ABI for calls)
+void writeOutAsm(const string& path) {
     vector<string> names = collectVarNames();
     vector<string> arrays = collectArrayNames();
+    vector<string> strs = collectStringLiterals();
+
     ofstream fout(path.c_str());
     if (!fout.is_open()) {
         cout << "cant write " << path << endl;
         return;
     }
 
-    // header + global declarations
-    fout << "#include <stdio.h>\n";
+    fout << "# citu generated x86-64 assembly (from ir_opt.txt)\n";
+    fout << "# assemble+link: gcc out.s -o program.exe\n\n";
+
+    // read-only data: format strings + print literals
+    fout << "    .section .rdata,\"dr\"\n";
+    fout << "    .align 8\n";
+    fout << "fmt_int:\n";
+    fout << "    .ascii \"%d\\n\\0\"\n";
+    fout << "fmt_str:\n";
+    fout << "    .ascii \"%s\\n\\0\"\n";
+    fout << "fmt_in:\n";
+    fout << "    .ascii \"%d\\0\"\n";
+    for (int i = 0; i < (int)strs.size(); i++) {
+        fout << "str" << i << ":\n";
+        fout << "    .ascii \"" << asmStringBody(strs[i]) << "\\0\"\n";
+    }
     fout << "\n";
+
+    // uninitialized vars + arrays (100 ints each)
+    fout << "    .section .bss,\"w\"\n";
+    fout << "    .align 4\n";
     for (int i = 0; i < (int)names.size(); i++) {
-        fout << "int " << sanitizeCName(names[i]) << ";\n";
+        fout << sanitizeAsmName(names[i]) << ":\n";
+        fout << "    .space 4\n";
     }
     for (int i = 0; i < (int)arrays.size(); i++) {
-        fout << "int " << sanitizeCName(arrays[i]) << "[100];\n";
+        fout << sanitizeAsmName(arrays[i]) << ":\n";
+        fout << "    .space 400\n";
     }
     fout << "\n";
-    // main body = the quads
-    fout << "int main() {\n";
-    int emitted = emitBodyLines(fout);
-    fout << "    return 0;\n";
-    fout << "}\n";
+
+    // code
+    fout << "    .section .text\n";
+    fout << "    .globl main\n";
+    fout << "main:\n";
+    fout << "    pushq %rbp\n";
+    fout << "    movq %rsp, %rbp\n";
+    fout << "    subq $32, %rsp\n";
+    fout << "\n";
+
+    int emitted = emitBodyAsm(fout, strs);
+
+    fout << "\n";
+    fout << "    movl $0, %eax\n";
+    fout << "    leave\n";
+    fout << "    ret\n";
     fout.close();
 
-    cout << "wrote " << path << " with " << names.size() << " vars, " << arrays.size() << " arrays, " << emitted << " emit lines" << endl;
+    cout << "wrote " << path << " with " << names.size() << " vars, "
+         << arrays.size() << " arrays, " << strs.size() << " strings, "
+         << emitted << " emit lines" << endl;
 }
 
-// quote paths that have spaces
 string quoteIfNeeded(const string& s) {
     if (s.find(' ') == string::npos) return s;
     return "\"" + s + "\"";
 }
 
-// winlibs g++ if its there, else plain g++
-string findGppCompiler() {
-    string full = "C:\\Users\\Asus\\AppData\\Local\\Microsoft\\WinGet\\Packages\\BrechtSanders.WinLibs.POSIX.UCRT_Microsoft.Winget.Source_8wekyb3d8bbwe\\mingw64\\bin\\g++.exe";
-    ifstream check(full.c_str());
-    if (check.is_open()) {
-        check.close();
-        return full;
+// prefer WinLibs gcc next to the known g++ path; else gcc / g++ on PATH
+string findGccCompiler() {
+    string fullGpp = "C:\\Users\\Asus\\AppData\\Local\\Microsoft\\WinGet\\Packages\\BrechtSanders.WinLibs.POSIX.UCRT_Microsoft.Winget.Source_8wekyb3d8bbwe\\mingw64\\bin\\g++.exe";
+    string fullGcc = "C:\\Users\\Asus\\AppData\\Local\\Microsoft\\WinGet\\Packages\\BrechtSanders.WinLibs.POSIX.UCRT_Microsoft.Winget.Source_8wekyb3d8bbwe\\mingw64\\bin\\gcc.exe";
+    ifstream checkGcc(fullGcc.c_str());
+    if (checkGcc.is_open()) {
+        checkGcc.close();
+        return fullGcc;
     }
-    return "g++";
+    ifstream checkGpp(fullGpp.c_str());
+    if (checkGpp.is_open()) {
+        checkGpp.close();
+        return fullGpp;
+    }
+    return "gcc";
 }
 
-// step 2: out.c -> program.exe
-int linkToExe(const string& cFile, const string& exeFile) {
-    string gpp = findGppCompiler();
-    string cmd = quoteIfNeeded(gpp);
+// step 2: out.s -> program.exe (assembler + linker via gcc)
+int assembleAndLink(const string& asmFile, const string& exeFile) {
+    string gcc = findGccCompiler();
+    string cmd = quoteIfNeeded(gcc);
     cmd = cmd + " ";
-    cmd = cmd + cFile;
+    cmd = cmd + quoteIfNeeded(asmFile);
     cmd = cmd + " -o ";
-    cmd = cmd + exeFile;
-    cout << "linking: " << cmd << endl;
+    cmd = cmd + quoteIfNeeded(exeFile);
+    cout << "assemble+link: " << cmd << endl;
     int code = system(cmd.c_str());
     if (code != 0) {
-        cout << "link failed code " << code << endl;
+        cout << "assemble/link failed code " << code << endl;
         return 0;
     }
     cout << "built " << exeFile << endl;
     return 1;
 }
 
-// step 3: run exe with demo input (10, 20) so input() doesnt hang
+// step 3: run exe with demo input so scanf doesnt hang
 int runExeDemo(const string& exeFile) {
     ofstream fin("demo_input.txt");
     if (!fin.is_open()) {
@@ -501,7 +616,7 @@ int runExeDemo(const string& exeFile) {
     fin << "20\n";
     fin.close();
 
-    string cmd = exeFile;
+    string cmd = quoteIfNeeded(exeFile);
     cmd = cmd + " < demo_input.txt";
     cout << "running demo: " << cmd << endl;
     int code = system(cmd.c_str());
@@ -510,12 +625,10 @@ int runExeDemo(const string& exeFile) {
     return 1;
 }
 
-// ir_opt -> out.c -> program.exe -> demo run
-// returns 1 if a step fails
+// ir_opt -> out.s -> program.exe -> demo run
 int main() {
-    // files for this stage
     string inputFile = "ir_opt.txt";
-    string outputFile = "out.c";
+    string outputFile = "out.s";
     string exeFile = "program.exe";
 
     printPhaseBanner();
@@ -525,9 +638,9 @@ int main() {
 
     printAllQuads(quads);
     cout << "loaded " << quadCount() << " quads for exe gen" << endl;
-    // step 1: make out.c, step 2: compile, step 3: demo run
-    writeOutC(outputFile);
-    if (linkToExe(outputFile, exeFile) == 0) {
+
+    writeOutAsm(outputFile);
+    if (assembleAndLink(outputFile, exeFile) == 0) {
         return 1;
     }
     runExeDemo(exeFile);
